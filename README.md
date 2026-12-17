@@ -79,7 +79,7 @@ with connect() as conn:
 
 בלי סיבה כתובה אי אפשר לרשום פעולה.
 
-לקריאה מהממשק:
+לקריאה מהממשק (צריך להיות מחוברת; מזכירה רואה רק את החדרים של השנתון שלה). הקוד ב-`backend/api/decisions.py`:
 - `GET /api/decisions` – היומן, מהחדש לישן. אפשר לסנן: `?ac_id=101-A`, `?room_id=101`, `?source=remote`, `?since=2026-12-17`.
 - `GET /api/work-hours` – שעות העבודה של כל המזגנים.
 - `GET /api/acs/101-A/work-hours` – שעות העבודה של מזגן אחד.

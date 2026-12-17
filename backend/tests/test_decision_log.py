@@ -126,3 +126,61 @@ class TestDecisionLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDecisionAPI(unittest.TestCase):
+    """The endpoints: login is required, and a secretary sees only her grade."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        from fastapi.testclient import TestClient
+        cls.tmp = tempfile.mkdtemp()
+        cls.path, _ = seed(Path(cls.tmp) / "test.db", lessons_date="2026-12-17")
+        cls.old_db = os.environ.get("AKLIMA_DB")
+        os.environ["AKLIMA_DB"] = str(cls.path)
+        with connect(cls.path) as conn:
+            record_decision(conn, "101-A", "off", "החדר ריק", "auto", "BR-06", timestamp="2026-12-17T09:00:00")
+            record_decision(conn, "201-A", "off", "כובה בשלט", "remote", timestamp="2026-12-17T09:05:00")
+        from main import app
+        cls.client = TestClient(app)
+
+    @classmethod
+    def tearDownClass(cls):
+        import os
+        if cls.old_db is None:
+            os.environ.pop("AKLIMA_DB", None)
+        else:
+            os.environ["AKLIMA_DB"] = cls.old_db
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def login(self, username):
+        res = self.client.post("/api/login", json={"username": username, "password": "1234"})
+        self.assertEqual(res.status_code, 200, res.text)
+        return {"Authorization": f"Bearer {res.json()['token']}"}
+
+    def test_login_required(self):
+        self.assertEqual(self.client.get("/api/decisions").status_code, 401)
+        self.assertEqual(self.client.get("/api/work-hours").status_code, 401)
+
+    def test_caretaker_sees_everything(self):
+        res = self.client.get("/api/decisions", headers=self.login("caretaker"))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual({d["ac_id"] for d in res.json()}, {"101-A", "201-A"})
+        self.assertEqual(len(self.client.get("/api/work-hours", headers=self.login("caretaker")).json()), 76)
+
+    def test_secretary_sees_only_her_grade(self):
+        headers = self.login("secretary_d")  # grade ד', floor 1
+        log = self.client.get("/api/decisions", headers=headers).json()
+        self.assertEqual([d["ac_id"] for d in log], ["101-A"])
+        hours = self.client.get("/api/work-hours", headers=headers).json()
+        self.assertEqual(len(hours), 20)
+        self.assertEqual(self.client.get("/api/decisions?room_id=201", headers=headers).status_code, 403)
+        self.assertEqual(self.client.get("/api/acs/201-A/work-hours", headers=headers).status_code, 403)
+
+    def test_one_ac(self):
+        headers = self.login("management")
+        res = self.client.get("/api/acs/101-A/work-hours", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["ac_id"], "101-A")
+        self.assertEqual(self.client.get("/api/acs/999-Z/work-hours", headers=headers).status_code, 404)

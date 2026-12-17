@@ -116,16 +116,19 @@ def update_work_hours(conn, now=None):
     return len(running)
 
 
-def get_decisions(conn, ac_id=None, room_id=None, source=None, since=None, until=None, limit=100):
-    """היומן, מהחדש לישן. כל הסינונים לא חובה."""
+def get_decisions(conn, ac_id=None, room_id=None, source=None, since=None, until=None, limit=100,
+                  grade_id=None):
+    """היומן, מהחדש לישן. כל הסינונים לא חובה. grade_id: רק חדרים של השנתון (למזכירה)."""
     sql = (
         "SELECT d.id, d.timestamp, d.ac_id, a.room_id, d.action, d.reason, d.source, "
         "d.rule_code, d.user_id, u.name AS user_name "
-        "FROM decisions d JOIN acs a ON a.id = d.ac_id LEFT JOIN users u ON u.id = d.user_id "
+        "FROM decisions d JOIN acs a ON a.id = d.ac_id JOIN rooms r ON r.id = a.room_id "
+        "LEFT JOIN users u ON u.id = d.user_id "
         "WHERE 1 = 1"
     )
     params = []
-    for column, value in (("d.ac_id", ac_id), ("a.room_id", room_id), ("d.source", source)):
+    for column, value in (("d.ac_id", ac_id), ("a.room_id", room_id), ("d.source", source),
+                          ("r.grade_id", grade_id)):
         if value is not None:
             sql += f" AND {column} = ?"
             params.append(value)
@@ -147,15 +150,20 @@ def get_decisions(conn, ac_id=None, room_id=None, source=None, since=None, until
     return result
 
 
-def get_work_hours(conn, ac_id=None, now=None):
-    """שעות העבודה של מזגן אחד או של כולם, כולל הזמן של מזגן שדולק עכשיו."""
+def get_work_hours(conn, ac_id=None, now=None, grade_id=None):
+    """שעות העבודה של מזגן אחד או של כולם, כולל הזמן של מזגן שדולק עכשיו.
+    grade_id: רק מזגנים בחדרים של השנתון (למזכירה)."""
     now = now or _now()
-    sql = "SELECT id, room_id, is_on, on_since, work_hours, hours_since_cleaning FROM acs"
-    params = ()
+    sql = ("SELECT a.id, a.room_id, a.is_on, a.on_since, a.work_hours, a.hours_since_cleaning "
+           "FROM acs a JOIN rooms r ON r.id = a.room_id WHERE 1 = 1")
+    params = []
     if ac_id is not None:
-        sql += " WHERE id = ?"
-        params = (ac_id,)
-    rows = conn.execute(sql + " ORDER BY id", params).fetchall()
+        sql += " AND a.id = ?"
+        params.append(ac_id)
+    if grade_id is not None:
+        sql += " AND r.grade_id = ?"
+        params.append(grade_id)
+    rows = conn.execute(sql + " ORDER BY a.id", params).fetchall()
     if ac_id is not None and not rows:
         raise DecisionError(f"אין מזגן כזה: {ac_id}")
     result = []
