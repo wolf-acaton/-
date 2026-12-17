@@ -1,15 +1,14 @@
 // רשימת התקלות (אישיו #27). כולן צופות (השרת מסנן למזכירה את השנתון שלה), רק אב הבית משנה.
 // השרת קובע אילו כפתורים מותרים לכל תקלה (actions, can_repair) ומה לא טופל בזמן (overdue).
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
-import { apiGet, apiPost } from "../api.js";
+import { apiPost } from "../api.js";
 import AddFaultForm from "../components/AddFaultForm.jsx";
 import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
+import { usePolling } from "../usePolling.js";
 import "./FaultsPage.css";
-
-const REFRESH_MS = 30000;
 
 // הסינון לפי סטטוס, ומה שולחים לשרת בכל בחירה
 const STATUS_FILTERS = [
@@ -32,7 +31,7 @@ const SOURCE_LABELS = { auto: "זיהוי אוטומטי", caretaker: "אב הב
 const CLOSE_LABELS = { fixed: "תוקן", false_alarm: "התראת שווא" };
 const SENSOR_LABELS = { presence: "נוכחות", room_temp: "טמפרטורת החדר" };
 
-function formatTime(timestamp) {
+export function formatTime(timestamp) {
   return new Date(timestamp).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
 }
 
@@ -40,38 +39,7 @@ function today() {
   return new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD לפי השעון המקומי
 }
 
-// התקלות מהשרת. נטענות שוב כל חצי דקה, ואחרי כל פעולה (reload).
-function useFaults(path) {
-  const [faults, setFaults] = useState(null);
-  const [error, setError] = useState("");
-  const lastRequest = useRef(0);
-
-  const reload = useCallback(async () => {
-    const request = ++lastRequest.current;
-    const isCurrent = () => request === lastRequest.current; // תשובה שהתעכבה לא דורסת חדשה
-    try {
-      const data = await apiGet(path);
-      if (!isCurrent()) return;
-      setFaults(data);
-      setError("");
-    } catch (e) {
-      if (isCurrent()) setError(errorText(e));
-    }
-  }, [path]);
-
-  useEffect(() => {
-    reload();
-    const timer = setInterval(reload, REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      lastRequest.current++;
-    };
-  }, [reload]);
-
-  return { faults, error, reload };
-}
-
-function Place({ fault }) {
+export function Place({ fault }) {
   return (
     <>
       <Link to={`/rooms/${fault.room_id}`}>חדר {fault.room_id}</Link>
@@ -83,7 +51,7 @@ function Place({ fault }) {
   );
 }
 
-function Status({ fault }) {
+export function Status({ fault }) {
   return (
     <>
       <span className={`fault-status fault-${fault.status}`}>{fault.status_label}</span>
@@ -218,7 +186,7 @@ export default function FaultsPage() {
 
   const query = new URLSearchParams({ ...STATUS_FILTERS[statusIndex].query, limit: "1000" });
   if (kind) query.set("kind", kind);
-  const { faults, error, reload } = useFaults(`/api/faults?${query}`);
+  const { data: faults, error, reload } = usePolling(`/api/faults?${query}`);
 
   const search = text.trim().toLowerCase();
   const shown = faults?.filter((f) =>
