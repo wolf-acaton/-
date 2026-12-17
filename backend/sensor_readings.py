@@ -36,6 +36,10 @@ def save_message(conn, message):
         if ac.get("ac_id") not in room_acs:
             raise ReadingError(f"המזגן {ac.get('ac_id')} לא שייך לחדר {room_id}")
 
+    command_url = message.get("command_url")
+    if command_url and str(command_url).startswith(("http://", "https://")):
+        conn.execute("UPDATE rooms SET command_url = ? WHERE id = ?", (str(command_url).rstrip("/"), room_id))
+
     conn.execute(
         "INSERT INTO sensor_readings (timestamp, room_id, ac_id, presence, temperature, current_amps) "
         "VALUES (?, ?, NULL, ?, ?, NULL)",

@@ -31,10 +31,19 @@ def hardware_url():
     return os.environ.get("AKLIMA_HARDWARE_URL", DEFAULT_HARDWARE_URL)
 
 
-def transmit(payload):
+def room_command_url(conn, ac_id):
+    row = conn.execute(
+        "SELECT r.command_url FROM acs a JOIN rooms r ON r.id = a.room_id WHERE a.id = ?", (ac_id,)
+    ).fetchone()
+    if row is not None and row["command_url"]:
+        return row["command_url"]
+    return hardware_url()
+
+
+def transmit(payload, url):
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
-        hardware_url() + "/command", data=data, method="POST",
+        url + "/command", data=data, method="POST",
         headers={"Content-Type": "application/json"},
     )
     try:
@@ -111,7 +120,7 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         (ac_id, action, channel, setpoint, mode, decision_id, sent_at, status),
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
-    delivered = transmit(_payload(command))
+    delivered = transmit(_payload(command), room_command_url(conn, ac_id))
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
             "monitoring_only": False, "decision_id": decision_id}
 
@@ -185,7 +194,7 @@ def verify_commands(conn, room_id, timestamp):
         elif command["attempts"] < MAX_ATTEMPTS:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
-            transmit(_payload(command))
+            transmit(_payload(command), room_command_url(conn, command["ac_id"]))
             results.append((command["id"], "resent"))
         else:
             _fail(conn, command, timestamp)

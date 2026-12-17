@@ -28,7 +28,7 @@ class TestMonitoringOnly(unittest.TestCase):
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
         self.old_transmit = commands.transmit
-        commands.transmit = lambda payload: self.sent.append(payload) or True
+        commands.transmit = lambda payload, url: self.sent.append(payload) or True
         from main import app
         self.client = TestClient(app)
         self.headers = {}

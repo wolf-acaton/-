@@ -37,7 +37,8 @@ class TestCommands(unittest.TestCase):
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
         self.old_transmit = commands.transmit
-        commands.transmit = lambda payload: self.sent.append(payload) or True
+        self.urls = []
+        commands.transmit = lambda payload, url: self.urls.append(url) or self.sent.append(payload) or True
         from main import app
         self.client = TestClient(app)
         self.send_reading("101", "2026-12-17T09:00:00", OFF_AMPS)
@@ -141,6 +142,36 @@ class TestCommands(unittest.TestCase):
         self.assertEqual(self.status_of(first["command_id"])["status"], "replaced")
         self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS)
         self.assertEqual(self.status_of(second["command_id"])["status"], "verified")
+
+    def test_without_board_address_goes_to_the_simulator(self):
+        self.command("102-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+    def test_each_room_gets_its_own_board(self):
+        msg_101 = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg_101["command_url"] = "http://192.168.1.31:8100"
+        msg_102 = reading("102", "2026-12-17T09:05:00", OFF_AMPS)
+        msg_102["command_url"] = "http://192.168.1.32:8100/"
+        self.client.post("/api/sensors/readings", json=msg_101)
+        self.client.post("/api/sensors/readings", json=msg_102)
+        self.command("101-A", "on")
+        self.command("102-B", "on")
+        self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.32:8100"])
+
+    def test_resend_goes_to_the_same_board(self):
+        msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg["command_url"] = "http://192.168.1.31:8100"
+        self.client.post("/api/sensors/readings", json=msg)
+        self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
+        self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.31:8100"])
+
+    def test_bad_board_address_is_ignored(self):
+        msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg["command_url"] = "file:///etc/passwd"
+        self.client.post("/api/sensors/readings", json=msg)
+        self.command("101-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
 
 
 if __name__ == "__main__":
