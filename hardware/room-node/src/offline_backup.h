@@ -32,7 +32,7 @@ struct RoomNow {
 // Call once in setup(), after relaySetup(). acIds: the ACs of this room, as in config.h.
 void backupSetup(const char *const *acIds, size_t count);
 
-// Call from loop(). readRoom() reads the sensors; it is called only when the backup needs them.
+// Call from loop(). readRoom() reads the sensors; it is called only when a rule needs them.
 void backupLoop(RoomNow (*readRoom)());
 
 // Put the actions not yet reported into the message ("offline_actions"). Returns how many.
@@ -43,6 +43,6 @@ size_t backupAddReport(JsonDocument &message);
 void backupServerAnswered(JsonVariantConst backup, size_t delivered);
 
 // Serial commands: `backup` prints the saved settings and the state; `time 21:59` (or
-// `time 2026-12-17 21:59`) sets the clock for a test.
+// `time 2026-12-17 21:59`) sets the clock for a test. The server does not change it back until reboot.
 void backupPrint();
 bool backupSetClock(const String &text);

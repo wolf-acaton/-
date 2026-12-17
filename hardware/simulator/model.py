@@ -405,7 +405,7 @@ class Simulation:
         """The server answered a room message: keep its backup settings, drop what it got (#16)."""
         sent_at = datetime.fromisoformat(msg["timestamp"])
         self.backups[msg["room_id"]].server_answered(sent_at, answer.get("backup"),
-                                                     len(msg.get("offline_actions", [])))
+                                                     msg.get("offline_actions", []))
 
     # ---------- status ----------
 

@@ -87,13 +87,23 @@ class TestNightShutdown(BackupTest):
         self.assertTrue(self.sim.acs["101-A"].on)
         self.assertEqual(self.backup.report, [])
 
-    def test_still_running_is_not_disconnected(self):
+    def test_still_running_is_tried_again_then_reported(self):
         sim = self.start("21:59")
         sim.acs["101-A"].on = True
         sim.acs["101-A"].not_responding = True  # ignores the IR "off"
         self.run_until("22:10")
-        self.assertTrue(sim.acs["101-A"].relay_closed)
-        self.assertNotIn("disconnect", [why for _, why, _ in self.reported()])
+        self.assertTrue(sim.acs["101-A"].relay_closed)  # not disconnected
+        self.assertEqual([(ac, why, t) for ac, why, t in self.reported() if ac == "101-A"],
+                         [("101-A", "closing", "22:00"), ("101-A", "closing_failed", "22:06")])
+
+    def test_second_try_works(self):
+        sim = self.start("21:59")
+        sim.acs["101-A"].on = True
+        sim.acs["101-A"].not_responding = True
+        self.run_until("22:02")
+        sim.acs["101-A"].not_responding = False  # the second "off" at 22:03 works
+        self.run_until("22:10")
+        self.assertIn(("101-A", "disconnect", "22:06"), self.reported())
 
     def test_computer_room_is_turned_off_but_not_disconnected(self):
         sim = self.start("21:59", room_id="401")
@@ -176,6 +186,12 @@ class TestComputerRoomProtection(BackupTest):
         self.sim.step()
         self.assertTrue(room.presence)
         self.assertFalse(self.sim.acs["401-A"].on)
+
+    def test_would_do_does_not_protect_from_the_night_shutdown(self):
+        self.start("21:58", room_id="401", monitoring_only=True, protection={"turned_on": ["401-A"]})
+        self.sim.schedule["401"] = []
+        self.run_until("22:01")
+        self.assertIn(("401-A", "closing", "22:00"), self.reported())
 
     def test_monitoring_only_reports_but_does_nothing(self):
         self.hot_empty_room(monitoring_only=True)

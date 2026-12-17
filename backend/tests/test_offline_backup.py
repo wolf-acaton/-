@@ -109,14 +109,18 @@ class TestOfflineBackup(unittest.TestCase):
         ]
         res = self.post("101", "22:30", offline_actions=actions)
         self.assertEqual(res["offline_actions"], 3)
-        self.assertEqual(res["night_shutdown"], [])  # השרת לא מכבה שוב: כבר כובה ברכיב
-        self.assertEqual(self.sent, [])
+        self.assertEqual(res["night_shutdown"], [])
+        self.assertEqual(self.sent, [])  # השרת לא מכבה שוב את 101: כבר כובה ברכיב
+        # חדר אחר שלא דיווח על כיבוי: כשמגיעה ממנו הודעה, השרת סוגר אותו
+        backup = self.post("201", "22:35")["backup"]
+        self.assertEqual({p["ac_id"] for p in self.sent}, {"201-A", "201-B"})
+        self.assertEqual(backup["night_shutdown"]["done_for_night"], f"{DAY}T22:00:00")
         logged = self.decisions("101-A")
         self.assertEqual([(d["timestamp"], d["action"], d["source"], d["rule_code"]) for d in logged],
                          [(f"{DAY}T22:00:00", "off", "system", "BR-12"), (f"{DAY}T22:03:00", "relay_off", "system", "BR-12")])
         self.assertIn("בוצע ברכיב בלי שרת", logged[0]["reason"])
-        # בבוקר השרת מחבר את מה שהרכיב ניתק
-        self.assertEqual(self.post("101", "2026-12-18T06:00:00")["night_shutdown"], [["101-A", "relay_on"]])
+        # בבוקר השרת מחבר את מה שהרכיב ניתק (וגם את 201-A, שהשרת עצמו ניתק)
+        self.assertIn(["101-A", "relay_on"], self.post("101", "2026-12-18T06:00:00")["night_shutdown"])
 
     def test_offline_off_is_not_a_remote_change(self):
         with connect(self.path) as conn:
@@ -135,13 +139,41 @@ class TestOfflineBackup(unittest.TestCase):
 
     def test_same_report_twice_is_logged_once(self):
         off = [{"ac_id": "101-A", "rule": "BR-12", "why": "closing", "timestamp": f"{DAY}T22:00:00"}]
+        self.post("101", "21:45")
         self.assertEqual(self.post("101", "22:10", offline_actions=off)["offline_actions"], 1)
-        self.assertEqual(self.post("101", "22:15", offline_actions=off)["offline_actions"], 0)
-        self.assertEqual(len(self.decisions("101-A")), 1)
+        # הרכיב לא קיבל את התשובה ושלח שוב באותה הודעה
+        self.client.post("/api/sensors/readings", json=reading("101", f"{DAY}T22:10:00", offline_actions=off))
+        self.assertEqual(len([d for d in self.decisions("101-A") if d["action"] == "off"]), 1)
+
+    def test_only_inside_a_real_gap(self):
+        """הרכיב פועל לבד רק אחרי 10 דקות שהשרת לא שמע ממנו. דיווח בלי פער כזה, או מהעתיד, לא נרשם."""
+        self.post("101", "21:55")
+        off = [{"ac_id": "101-A", "rule": "BR-12", "why": "closing", "timestamp": f"{DAY}T22:00:00"}]
+        self.assertEqual(self.post("101", "22:00", offline_actions=off)["offline_actions"], 0)
+        future = [{"ac_id": "101-A", "rule": "BR-12", "why": "closing", "timestamp": "2099-01-01T00:00:00"}]
+        self.assertEqual(self.post("101", "22:30", offline_actions=future)["offline_actions"], 0)
+        self.assertEqual(self.decisions("101-A")[0]["source"], "system")  # רק הכיבוי של השרת עצמו
+        self.assertNotIn("בלי שרת", self.decisions("101-A")[0]["reason"])
+
+    def test_protection_only_from_a_computer_room(self):
+        on = [{"ac_id": "101-A", "rule": "BR-10", "why": "hot", "timestamp": f"{DAY}T12:00:00"}]
+        self.assertEqual(self.post("101", "12:10", offline_actions=on)["offline_actions"], 0)
+
+    def test_closing_failed_alerts_the_caretaker(self):
+        failed = [{"ac_id": "101-A", "rule": "BR-12", "why": "closing", "timestamp": f"{DAY}T22:00:00"},
+                  {"ac_id": "101-A", "rule": "BR-12", "why": "closing_failed", "timestamp": f"{DAY}T22:06:00"}]
+        self.post("101", "22:30", amps=ON_AMPS, offline_actions=failed)
+        with connect(self.path) as conn:
+            alerts = [dict(r) for r in conn.execute("SELECT type, ac_id, message FROM alerts")]
+            is_on = conn.execute("SELECT is_on FROM acs WHERE id = '101-A'").fetchone()[0]
+        self.assertEqual([(a["type"], a["ac_id"]) for a in alerts], [("command_failed", "101-A")])
+        self.assertEqual(is_on, 1)  # היומן חוזר למצב האמיתי
 
     def test_bad_items_are_skipped(self):
         bad = [
             "text",
+            {"ac_id": ["101-A"], "rule": "BR-12", "why": "closing"},  # לא טקסט
+            {"ac_id": "101-A", "rule": {"a": 1}, "why": "closing"},
             {"ac_id": "201-A", "rule": "BR-12", "why": "closing"},     # לא בחדר הזה
             {"ac_id": "101-A", "rule": "BR-06", "why": "closing"},     # כלל אחר
             {"ac_id": "101-A", "rule": "BR-12", "why": "hot"},         # סיבה של כלל אחר
@@ -149,7 +181,8 @@ class TestOfflineBackup(unittest.TestCase):
         ]
         good = {"ac_id": "101-B", "rule": "BR-12", "why": "closing"}  # בלי שעון: זמן ההודעה
         self.assertEqual(self.post("101", "22:10", offline_actions=[*bad, good])["offline_actions"], 1)
-        self.assertEqual(self.decisions("101-A"), [])
+        # 101-A נסגר רק על ידי השרת (סוגר את מה שעוד לא נסגר), לא מהדיווח המזויף
+        self.assertFalse(any("בלי שרת" in d["reason"] for d in self.decisions("101-A")))
         self.assertEqual(self.decisions("101-B")[0]["timestamp"], f"{DAY}T22:10:00")
 
     def test_would_do_in_monitoring_mode(self):

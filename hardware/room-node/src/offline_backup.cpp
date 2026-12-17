@@ -19,7 +19,8 @@
 namespace {
 
 const unsigned long CHECK_EVERY_MS = 30000;     // run the rules twice a minute
-const unsigned long VERIFY_AFTER_MS = 180000;   // check the current 3 minutes after the closing "off"
+const unsigned long VERIFY_AFTER_MS = 180000;   // check the sensors 3 minutes after the closing "off"
+const int MAX_ATTEMPTS = 2;                     // like the server: send once more, then report a failure
 const float RUNNING_MIN_AMPS = 0.2;             // the same thresholds as the server (room_state.py)
 const float RUNNING_MIN_TEMP_DROP = 3.0;
 const size_t MAX_REPORT = 40;                   // oldest dropped if the server is away for very long
@@ -34,11 +35,28 @@ String nightDone;        // start of the night whose closing was already done ("
 bool disconnected[BACKUP_MAX_ACS] = {};  // relays opened by the night shutdown
 bool turnedOn[BACKUP_MAX_ACS] = {};      // ACs that BR-10 turned on
 unsigned long verifyAt[BACKUP_MAX_ACS] = {};      // millis; 0 = nothing to check
+int attempts[BACKUP_MAX_ACS] = {};                // closing "off" commands sent this night
 unsigned long restartUntil[BACKUP_MAX_ACS] = {};  // millis; 0 = not watching
 bool everAnswered = false;
 unsigned long lastAnswerAt = 0;
 unsigned long lastCheckAt = 0;
 bool warnedNoClock = false;
+bool manualClock = false;  // set with `time`: the server does not change it back until reboot
+
+// The sensors are read only when a rule needs them (each read blocks ~750 ms), once per check.
+struct LazyRoom {
+  explicit LazyRoom(RoomNow (*reader)()) : read(reader), have(false) {}  // C++11: no {} with defaults
+  RoomNow (*read)();
+  RoomNow value;
+  bool have;
+  const RoomNow &get() {
+    if (!have) {
+      value = read();
+      have = true;
+    }
+    return value;
+  }
+};
 
 // ---------- flash ----------
 
@@ -79,15 +97,19 @@ void saveState() {
 
 bool clockOk(struct tm &now) { return getLocalTime(&now, 0) && now.tm_year + 1900 >= 2024; }
 
-String isoNow() {
-  struct tm now;
-  if (!clockOk(now)) return "";
+String isoText(const struct tm &t) {
   char buf[24];
-  strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &now);
+  strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &t);
   return buf;
 }
 
-bool setClock(int y, int mo, int d, int h, int mi, int s) {
+String isoNow() {
+  struct tm now;
+  return clockOk(now) ? isoText(now) : "";
+}
+
+// Local time -> time_t (-1 if impossible).
+time_t makeLocal(int y, int mo, int d, int h, int mi, int s) {
   struct tm t = {};
   t.tm_year = y - 1900;
   t.tm_mon = mo - 1;
@@ -96,7 +118,10 @@ bool setClock(int y, int mo, int d, int h, int mi, int s) {
   t.tm_min = mi;
   t.tm_sec = s;
   t.tm_isdst = -1;
-  time_t when = mktime(&t);
+  return mktime(&t);
+}
+
+bool setClock(time_t when) {
   if (when < 0) return false;
   struct timeval tv = {when, 0};
   settimeofday(&tv, nullptr);
@@ -148,9 +173,7 @@ bool currentNight(const struct tm &now, time_t &start) {
 String startText(time_t start) {
   struct tm t;
   localtime_r(&start, &t);
-  char buf[24];
-  strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &t);
-  return buf;
+  return isoText(t);
 }
 
 bool inActiveHours(const struct tm &now, const char *from, const char *until) {
@@ -172,7 +195,9 @@ int running(const RoomNow &room, size_t i) {  // 1 running, 0 off, -1 unknown (r
 
 void act(size_t i, const char *rule, const char *why, bool wouldDo = false) {
   String what = why;
-  if (!wouldDo) {
+  if (what == "closing_failed") {
+    // only reported: the server alerts the caretaker
+  } else if (!wouldDo) {
     if (what == "disconnect" || what == "reconnect") relaySet(ids[i], what == "reconnect");
     else irSend(ids[i], what == "hot" ? "on" : "off", NAN, "");
   }
@@ -201,7 +226,7 @@ bool offline() {
 
 // ---------- BR-12 ----------
 
-void morning(const RoomNow &room, bool active, int checkMin) {
+void morning(LazyRoom &room, bool active, int checkMin) {
   for (size_t i = 0; i < count; i++) {
     verifyAt[i] = 0;
     if (disconnected[i]) {  // even when BR-12 is turned off, like the server
@@ -214,14 +239,14 @@ void morning(const RoomNow &room, bool active, int checkMin) {
   for (size_t i = 0; i < count; i++) {
     if (!restartUntil[i]) continue;
     if ((long)(millis() - restartUntil[i]) >= 0) restartUntil[i] = 0;
-    else if (active && running(room, i) == 1) {  // Auto Restart when the power came back
+    else if (active && running(room.get(), i) == 1) {  // Auto Restart when the power came back
       restartUntil[i] = 0;
       act(i, "BR-12", "auto_restart");
     }
   }
 }
 
-void nightShutdown(const struct tm &now, const RoomNow &room) {
+void nightShutdown(const struct tm &now, LazyRoom &room) {
   JsonObjectConst night = settings["night_shutdown"].as<JsonObjectConst>();
   bool active = night["active"] | true;
   time_t start;
@@ -230,32 +255,44 @@ void nightShutdown(const struct tm &now, const RoomNow &room) {
   String startStr = startText(start);
   if (nightDone != startStr) {
     nightDone = startStr;
-    bool keepConnected = (settings["computer_room"] | false) && (night["except_computer_rooms"] | true);
+    bool wouldDoOnly = settings["monitoring_only"] | false;
     for (size_t i = 0; i < count; i++) {
-      if (turnedOn[i]) continue;  // BR-10 protects a hot computer room, it turns this AC off itself
+      // BR-10 protects a hot computer room, it turns this AC off itself ("would do" does not count)
+      if (turnedOn[i] && !wouldDoOnly) continue;
       act(i, "BR-12", "closing");
-      if (relayHasAc(ids[i]) && currentHasAc(ids[i]) && !keepConnected) {
-        verifyAt[i] = millis() + VERIFY_AFTER_MS;
-        if (verifyAt[i] == 0) verifyAt[i] = 1;
-      }
+      attempts[i] = 1;
+      verifyAt[i] = millis() + VERIFY_AFTER_MS;
+      if (verifyAt[i] == 0) verifyAt[i] = 1;
     }
   }
+  bool keepConnected = (settings["computer_room"] | false) && (night["except_computer_rooms"] | true);
   for (size_t i = 0; i < count; i++) {
     if (!verifyAt[i] || (long)(millis() - verifyAt[i]) < 0) continue;
     verifyAt[i] = 0;
-    // Disconnect only after the current shows it is off. Still running: leave it, like the server.
-    if (!std::isnan(room.acs[i].amps) && running(room, i) == 0) {
-      act(i, "BR-12", "disconnect");
-      disconnected[i] = true;
+    int state = running(room.get(), i);
+    if (state == 0) {
+      // Off. Disconnect only after the current shows it (not in a computer room).
+      if (relayHasAc(ids[i]) && !std::isnan(room.get().acs[i].amps) && !keepConnected) {
+        act(i, "BR-12", "disconnect");
+        disconnected[i] = true;
+      }
+    } else if (state == 1 && attempts[i] < MAX_ATTEMPTS) {
+      irSend(ids[i], "off", NAN, "");  // once more, like the server
+      attempts[i]++;
+      verifyAt[i] = millis() + VERIFY_AFTER_MS;
+      if (verifyAt[i] == 0) verifyAt[i] = 1;
+    } else if (state == 1) {
+      act(i, "BR-12", "closing_failed");
     }
   }
 }
 
 // ---------- BR-10 ----------
 
-void protection(const struct tm &now, bool clockSet, const RoomNow &room) {
+void protection(const struct tm &now, bool clockSet, LazyRoom &lazy) {
   JsonObjectConst rule = settings["protection"].as<JsonObjectConst>();
   if (!(rule["active"] | false)) return;
+  const RoomNow &room = lazy.get();
   if (room.presenceKnown && room.presence) return;  // girls in the room: the rule does nothing
   // Without a clock the active hours are unknown: protect all day (the default).
   bool active = !clockSet || inActiveHours(now, rule["active_from"] | "00:00", rule["active_until"] | "00:00");
@@ -319,16 +356,13 @@ void backupServerAnswered(JsonVariantConst backup, size_t delivered) {
   for (size_t k = 0; k < delivered && items.size(); k++) items.remove(0);
   if (backup.is<JsonObjectConst>()) {
     // The server's clock: so the controller knows the time even without internet.
+    // Not after `time`: a test clock stays until reboot.
     int y, mo, d, h, mi, s;
     struct tm now;
-    if (sscanf(backup["server_time"] | "", "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) {
-      time_t server = 0;
-      struct tm t = {};
-      t.tm_year = y - 1900; t.tm_mon = mo - 1; t.tm_mday = d; t.tm_hour = h; t.tm_min = mi; t.tm_sec = s;
-      t.tm_isdst = -1;
-      server = mktime(&t);
+    if (!manualClock && sscanf(backup["server_time"] | "", "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) {
+      time_t server = makeLocal(y, mo, d, h, mi, s);
       if (!clockOk(now) || labs((long)(server - time(nullptr))) > 120) {
-        setClock(y, mo, d, h, mi, s);
+        setClock(server);
         Serial.println("[backup] clock set from the server");
       }
     }
@@ -342,7 +376,7 @@ void backupServerAnswered(JsonVariantConst backup, size_t delivered) {
     nightDone = night["done_for_night"] | "";
     listFromJson(disconnected, night["disconnected"].as<JsonArrayConst>());
     listFromJson(turnedOn, settings["protection"]["turned_on"].as<JsonArrayConst>());
-    for (size_t i = 0; i < count; i++) verifyAt[i] = restartUntil[i] = 0;
+    for (size_t i = 0; i < count; i++) verifyAt[i] = restartUntil[i] = attempts[i] = 0;
   }
   saveState();
 }
@@ -368,7 +402,7 @@ void backupLoop(RoomNow (*readRoom)()) {
                    "cannot run. Type `time 21:59` to test, or wait for the server/internet.");
   }
   if (!computerRoom && !clockSet) return;
-  RoomNow room = readRoom();
+  LazyRoom room(readRoom);
   size_t before = report.size();
   if (clockSet) nightShutdown(now, room);
   if (computerRoom) protection(now, clockSet, room);
@@ -404,11 +438,19 @@ void backupPrint() {
 bool backupSetClock(const String &text) {
   int y, mo, d, h, mi;
   struct tm now;
-  if (sscanf(text.c_str(), "%d-%d-%d %d:%d", &y, &mo, &d, &h, &mi) == 5) return setClock(y, mo, d, h, mi, 0);
-  if (sscanf(text.c_str(), "%d:%d", &h, &mi) != 2) return false;
-  if (!clockOk(now)) {
-    Serial.println("[time] the date is unknown, use: time 2026-12-17 21:59");
+  time_t when;
+  if (sscanf(text.c_str(), "%d-%d-%d %d:%d", &y, &mo, &d, &h, &mi) == 5) {
+    when = makeLocal(y, mo, d, h, mi, 0);
+  } else if (sscanf(text.c_str(), "%d:%d", &h, &mi) == 2) {
+    if (!clockOk(now)) {
+      Serial.println("[time] the date is unknown, use: time 2026-12-17 21:59");
+      return false;
+    }
+    when = makeLocal(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, h, mi, 0);
+  } else {
     return false;
   }
-  return setClock(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, h, mi, 0);
+  if (!setClock(when)) return false;
+  manualClock = true;
+  return true;
 }

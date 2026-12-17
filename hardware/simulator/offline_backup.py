@@ -17,7 +17,8 @@ How it works:
 from datetime import datetime, time, timedelta
 
 OFFLINE_AFTER_MIN = 10      # two missed regular messages (every 5 minutes)
-VERIFY_AFTER_MIN = 3        # after the closing "off", check the current this much later
+VERIFY_AFTER_MIN = 3        # after the closing "off", check the sensors this much later
+MAX_ATTEMPTS = 2            # like the server (backend/commands.py): send once more, then report a failure
 RUNNING_MIN_AMPS = 0.2      # the same thresholds as the server (backend/room_state.py)
 RUNNING_MIN_TEMP_DROP = 3.0
 
@@ -77,16 +78,16 @@ class RoomBackup:
         self.night_done = None     # start of the night whose closing we already did (or the server did)
         self.disconnected = set()  # relays opened by the night shutdown, to reconnect in the morning
         self.turned_on = set()     # ACs that BR-10 turned on
-        self.verify_at = {}        # ac -> when to check the current after the closing "off"
+        self.verify_at = {}        # ac -> (when to check the sensors after the closing "off", attempt)
         self.restart_until = {}    # ac -> until when to watch for an Auto Restart after reconnecting
         self.warned_no_clock = False
 
     # ---------- talking to the server ----------
 
     def server_answered(self, now, backup, delivered):
-        """The server answered a message sent at `now`. `delivered`: how many report items it carried."""
+        """The server answered a message sent at `now`. `delivered`: the report items it carried."""
         self.last_ok = now
-        del self.report[:delivered]
+        self.report = [item for item in self.report if item not in delivered]
         if not backup:
             return
         self.settings = backup
@@ -124,11 +125,14 @@ class RoomBackup:
         return done
 
     def _do(self, ac, rule, why, now, would_do=False):
-        if not would_do:
-            if why in ("disconnect", "reconnect"):
-                self.hw.relay(ac, why == "reconnect")
-            else:
-                self.hw.ir(ac, "on" if why == "hot" else "off")
+        if why == "closing_failed":
+            pass  # only reported: the server alerts the caretaker
+        elif would_do:
+            pass  # monitoring only: "I would have..."
+        elif why in ("disconnect", "reconnect"):
+            self.hw.relay(ac, why == "reconnect")
+        else:
+            self.hw.ir(ac, "on" if why == "hot" else "off")
         item = {"ac_id": ac, "rule": rule, "why": why, "timestamp": now.isoformat(timespec="seconds")}
         if would_do:
             item["would_do"] = True
@@ -152,23 +156,30 @@ class RoomBackup:
         start = window[0].isoformat(timespec="seconds")
         if self.night_done != start:
             self.night_done = start
-            keep_disconnected = self.settings["computer_room"] and night["except_computer_rooms"]
             for ac in self.hw.acs():
-                if ac in self.turned_on:
-                    continue  # BR-10 protects a hot computer room, it turns this AC off itself
+                # BR-10 protects a hot computer room, it turns this AC off itself ("would do" does not count)
+                if ac in self.turned_on and not self.settings["monitoring_only"]:
+                    continue
                 done.append(self._do(ac, "BR-12", "closing", now))
-                if self.hw.has_relay(ac) and self.hw.has_current(ac) and not keep_disconnected:
-                    self.verify_at[ac] = now + timedelta(minutes=VERIFY_AFTER_MIN)
+                self.verify_at[ac] = (now + timedelta(minutes=VERIFY_AFTER_MIN), 1)
         sensors = None
-        for ac, when in list(self.verify_at.items()):
+        keep_connected = self.settings["computer_room"] and night["except_computer_rooms"]
+        for ac, (when, attempt) in list(self.verify_at.items()):
             if now < when:
                 continue
             del self.verify_at[ac]
             sensors = sensors or self.hw.sensors()
-            # Disconnect only after the current shows it is off. Still running: leave it, like the server.
-            if sensors["acs"].get(ac, {}).get("amps") is not None and self._running(ac, sensors) is False:
-                done.append(self._do(ac, "BR-12", "disconnect", now))
-                self.disconnected.add(ac)
+            running = self._running(ac, sensors)
+            if running is False:
+                # Disconnect only after the current shows it is off (not in a computer room).
+                if self.hw.has_relay(ac) and sensors["acs"][ac]["amps"] is not None and not keep_connected:
+                    done.append(self._do(ac, "BR-12", "disconnect", now))
+                    self.disconnected.add(ac)
+            elif running and attempt < MAX_ATTEMPTS:
+                self.hw.ir(ac, "off")  # once more, like the server
+                self.verify_at[ac] = (now + timedelta(minutes=VERIFY_AFTER_MIN), attempt + 1)
+            elif running:
+                done.append(self._do(ac, "BR-12", "closing_failed", now))
         return done
 
     def _morning(self, now, night):
@@ -217,12 +228,12 @@ class RoomBackup:
         if any(self._running(ac, sensors) for ac in self.hw.acs()):
             return []
         # The main AC, and if it is faulty - the other one.
-        working = [a["ac_id"] for a in self.settings["acs"] if not a["faulty"]]
-        working.sort(key=lambda ac: not next(a["main"] for a in self.settings["acs"] if a["ac_id"] == ac))
+        working = sorted((a for a in self.settings["acs"] if not a["faulty"]), key=lambda a: not a["main"])
         if not working:
             return []
-        self.turned_on.add(working[0])
-        return [self._do(working[0], "BR-10", "hot", now, would_do)]
+        ac = working[0]["ac_id"]
+        self.turned_on.add(ac)
+        return [self._do(ac, "BR-10", "hot", now, would_do)]
 
     def describe(self, now):
         if self.settings is None:
