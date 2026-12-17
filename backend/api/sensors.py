@@ -20,6 +20,7 @@ class AcReading(BaseModel):
 
 class RoomMessage(BaseModel):
     controller_id: Optional[str] = None
+    command_url: Optional[str] = None
     room_id: str
     timestamp: str
     presence: Optional[bool] = None

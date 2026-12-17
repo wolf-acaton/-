@@ -18,7 +18,8 @@ CREATE TABLE rooms (
     id                TEXT PRIMARY KEY,            -- "101" (קומה + מספר), כמו בסימולטור
     floor             INTEGER NOT NULL,
     grade_id          INTEGER REFERENCES grades(id),   -- NULL בחדרי מחשבים
-    is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1))
+    is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1)),
+    command_url       TEXT                         -- לאן שולחים פקודות ללוח של החדר (מגיע בהודעות של הלוח)
 );
 
 -- מזגן
