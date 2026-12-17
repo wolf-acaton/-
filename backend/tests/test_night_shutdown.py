@@ -282,6 +282,22 @@ class TestNightShutdown(unittest.TestCase):
         self.send("101", f"{NEXT_DAY}T06:00:00")
         self.assertEqual(self.send("102", f"{NEXT_DAY}T06:05:00", a_amps=ON_AMPS), [])
 
+    def test_ac_turned_on_on_purpose_after_reconnect_is_not_auto_restart(self):
+        self.shut_down_and_disconnect_101()
+        self.send("101", f"{NEXT_DAY}T06:00:00")
+        with connect(self.path) as conn:
+            commands.send_command(conn, "101-A", "on", "הדלקה מהלוח", "dashboard")
+        self.assertEqual(self.send("101", f"{NEXT_DAY}T06:05:00", a_amps=ON_AMPS), [])
+
+    def test_ac_that_lost_its_contactor_is_not_reconnected(self):
+        self.shut_down_and_disconnect_101()
+        self.sql("UPDATE acs SET can_remote_power = 0 WHERE id = '101-A'")
+        self.assertEqual(self.send("101", f"{NEXT_DAY}T06:00:00"), [])  # ולא שגיאה שמפילה את הקריאה
+
+    def test_timestamp_with_time_zone_is_accepted(self):
+        actions = self.send("101", f"{DAY}T22:00:00+02:00")
+        self.assertEqual(len(actions), ALL_ACS)
+
     def test_next_night_starts_again(self):
         self.shut_down_and_disconnect_101()
         self.send("101", f"{NEXT_DAY}T06:00:00")

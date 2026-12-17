@@ -238,8 +238,7 @@ def read_rule(conn, code):
 
 def closing_time_for(conn, day):
     """שעת הסגירה בערב של התאריך day (date): החריג של אותו תאריך, ואם אין – closing_time מההגדרות."""
-    row = conn.execute("SELECT closing_time FROM closing_exceptions WHERE date = ?",
-                       (day.isoformat(),)).fetchone()
+    row = _find_exception(conn, day)
     return row["closing_time"] if row else read_setting(conn, "closing_time")
 
 

@@ -127,10 +127,10 @@ def _alert_no_sensor_data(conn, night_start, now, wait_min):
 def _reconnect(conn):
     """מחברים כל קונטקטור שהפעולה האחרונה עליו היא ניתוק של כיבוי הלילה."""
     rows = conn.execute(
-        "SELECT d.ac_id FROM decisions d "
+        "SELECT d.ac_id FROM decisions d JOIN acs a ON a.id = d.ac_id "
         "WHERE d.id = (SELECT MAX(x.id) FROM decisions x "
         "              WHERE x.ac_id = d.ac_id AND x.action IN ('relay_off', 'relay_on')) "
-        "AND d.action = 'relay_off' AND d.rule_code = ? ORDER BY d.ac_id",
+        "AND d.action = 'relay_off' AND d.rule_code = ? AND a.can_remote_power ORDER BY d.ac_id",
         (RULE,),
     ).fetchall()
     return [_send(conn, r["ac_id"], "relay_on", "כיבוי לילה: בוקר, מחברים את הקונטקטור") for r in rows]
@@ -145,7 +145,8 @@ def _turn_off_auto_restarted(conn, now, wait_min):
     ).fetchall()
     actions = []
     for r in rows:
-        if _logged_since(conn, r["ac_id"], "off", r["timestamp"]):
+        # כבר כובה, או שמישהו הדליק אותו בכוונה אחרי החיבור: זה לא Auto Restart.
+        if any(_logged_since(conn, r["ac_id"], action, r["timestamp"]) for action in ("off", "on")):
             continue
         states = sensor_states(conn, r["ac_id"], 1)
         if states and states[0][0] > r["timestamp"] and states[0][1] is True:
@@ -158,7 +159,8 @@ def _turn_off_auto_restarted(conn, now, wait_min):
 
 def run_night_shutdown(conn, timestamp):
     """נקראת אחרי כל קריאת חיישנים. מחזירה את הפקודות שנשלחו: [(ac_id, action), ...]."""
-    now = datetime.fromisoformat(str(timestamp))
+    # השעה המקומית של הקריאה. בלי אזור זמן, כדי להשוות לשעות שבהגדרות.
+    now = datetime.fromisoformat(str(timestamp)).replace(tzinfo=None)
     rule = read_rule(conn, RULE)
     wait_min = read_rule(conn, "BR-18b")["params"]["sensor_fault_after_min"]
     night = current_night(conn, now)
