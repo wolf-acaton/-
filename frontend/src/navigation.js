@@ -1,10 +1,34 @@
-export const navLinks = [
-  { to: "/", label: "מפת קומות" },
-  { to: "/alerts", label: "התראות" },
-  { to: "/savings", label: "דוח חיסכון" },
-  { to: "/faults", label: "תקלות" },
-  { to: "/maintenance-report", label: "דוח תחזוקה" },
-  { to: "/overview", label: "תצוגת מזכירה והנהלה" },
-  { to: "/settings", label: "כללים והגדרות" },
-  { to: "/users", label: "משתמשים" },
+import { matchPath } from "react-router-dom";
+
+export const ROLE_LABELS = {
+  caretaker: "אב הבית",
+  secretary: "מזכירת שנתון",
+  management: "הנהלה",
+};
+
+const ALL = ["caretaker", "secretary", "management"];
+
+// כל המסכים, ומי רשאית להיכנס לכל אחד (roles).
+// inMenu: false – מסך שצריך מספר בכתובת, ולכן לא מופיע בתפריט.
+// ההרשאות האמיתיות נבדקות בשרת. כאן זו רק נוחות.
+const screens = [
+  { to: "/", label: "מפת קומות", roles: ALL },
+  { to: "/rooms/:id", label: "חדר", roles: ALL, inMenu: false },
+  { to: "/alerts", label: "התראות", roles: ["caretaker", "secretary"] },
+  { to: "/savings", label: "דוח חיסכון", roles: ["caretaker", "management"] },
+  { to: "/faults", label: "תקלות", roles: ALL },
+  { to: "/ac/:id", label: "כרטיס מזגן", roles: ["caretaker", "management"], inMenu: false },
+  { to: "/maintenance-report", label: "דוח תחזוקה", roles: ["caretaker", "management"] },
+  { to: "/overview", label: "תצוגת מזכירה והנהלה", roles: ALL },
+  { to: "/settings", label: "כללים והגדרות", roles: ["caretaker"] },
+  { to: "/users", label: "משתמשים", roles: ["caretaker"] },
 ];
+
+export function menuFor(role) {
+  return screens.filter((s) => s.inMenu !== false && s.roles.includes(role));
+}
+
+export function canOpen(pathname, role) {
+  const screen = screens.find((s) => matchPath(s.to, pathname));
+  return !screen || screen.roles.includes(role); // כתובת לא מוכרת: יוצג "העמוד לא נמצא"
+}

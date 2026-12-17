@@ -1,5 +1,6 @@
 import { Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
+import { RequireAuth, RequireRole } from "./components/RequireAuth.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import FloorMapPage from "./pages/FloorMapPage.jsx";
 import RoomPage from "./pages/RoomPage.jsx";
@@ -17,18 +18,22 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<Layout />}>
-        <Route path="/" element={<FloorMapPage />} />
-        <Route path="/rooms/:id" element={<RoomPage />} />
-        <Route path="/alerts" element={<AlertsPage />} />
-        <Route path="/savings" element={<SavingsPage />} />
-        <Route path="/faults" element={<FaultsPage />} />
-        <Route path="/ac/:id" element={<AcCardPage />} />
-        <Route path="/maintenance-report" element={<MaintenanceReportPage />} />
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/users" element={<UsersPage />} />
-        <Route path="*" element={<NotFoundPage />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<Layout />}>
+          <Route element={<RequireRole />}>
+            <Route path="/" element={<FloorMapPage />} />
+            <Route path="/rooms/:id" element={<RoomPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/savings" element={<SavingsPage />} />
+            <Route path="/faults" element={<FaultsPage />} />
+            <Route path="/ac/:id" element={<AcCardPage />} />
+            <Route path="/maintenance-report" element={<MaintenanceReportPage />} />
+            <Route path="/overview" element={<OverviewPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Route>
       </Route>
     </Routes>
   );
