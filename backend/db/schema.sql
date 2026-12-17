@@ -137,17 +137,36 @@ CREATE TABLE faults (
     room_id       TEXT NOT NULL REFERENCES rooms(id),
     sensor        TEXT,                            -- בתקלת חיישן: presence / room_temp / temp:101-A ...
     source        TEXT NOT NULL CHECK (source IN ('auto', 'caretaker')),
-    description   TEXT NOT NULL,                   -- מה זוהה, או התיאור של אב הבית
+    description   TEXT NOT NULL CHECK (length(trim(description)) > 0),  -- מה זוהה, או התיאור של אב הבית
+    -- חשד / פתוחה / בטיפול / תוקן ובבדיקה / נסגרה (אישיו #19). המעברים המותרים: backend/faults.py
     status        TEXT NOT NULL DEFAULT 'suspect'
-                  CHECK (status IN ('suspect', 'open', 'in_progress', 'closed')),
+                  CHECK (status IN ('suspect', 'open', 'in_progress', 'fixed_testing', 'closed')),
     close_reason  TEXT CHECK (close_reason IN ('fixed', 'false_alarm')),
     reopened      INTEGER NOT NULL DEFAULT 0 CHECK (reopened IN (0, 1)),
+    opened_by     INTEGER REFERENCES users(id),    -- אב הבית שהוסיף (NULL בזיהוי אוטומטי)
     opened_at     TEXT NOT NULL,
     updated_at    TEXT NOT NULL,
     closed_at     TEXT,
-    CHECK (kind = 'sensor' OR ac_id IS NOT NULL)
+    CHECK (kind = 'sensor' OR ac_id IS NOT NULL),
+    CHECK ((status = 'closed') = (close_reason IS NOT NULL AND closed_at IS NOT NULL))
 );
 CREATE INDEX idx_faults_status ON faults(status);
+CREATE INDEX idx_faults_ac ON faults(ac_id);
+CREATE INDEX idx_faults_room ON faults(room_id);
+
+-- היסטוריית סטטוסים של תקלה: כל מעבר נשמר עם תאריך, מי עשה אותו ולמה (אישיו #19)
+CREATE TABLE fault_status_history (
+    id           INTEGER PRIMARY KEY,
+    fault_id     INTEGER NOT NULL REFERENCES faults(id),
+    timestamp    TEXT NOT NULL,
+    from_status  TEXT,                             -- NULL בפתיחת התקלה
+    to_status    TEXT NOT NULL
+                 CHECK (to_status IN ('suspect', 'open', 'in_progress', 'fixed_testing', 'closed')),
+    action       TEXT NOT NULL,                    -- create / confirm / false_alarm / start_work / mark_fixed / fix_verified / fix_failed
+    note         TEXT,
+    user_id      INTEGER REFERENCES users(id)      -- NULL כשהמערכת עשתה את המעבר
+);
+CREATE INDEX idx_fault_history_fault ON fault_status_history(fault_id, id);
 
 -- תיקון
 CREATE TABLE repairs (
