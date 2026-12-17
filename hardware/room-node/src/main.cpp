@@ -1,6 +1,6 @@
-// Aklima room controller (issue #5)
+// Aklima room controller
 //
-// Reads three kinds of sensors in one room and reports them to the server:
+// Issue #5 - reads three kinds of sensors in one room and reports them to the server:
 //   1. presence      - LD2410 mmWave radar (also sees students sitting still)
 //   2. room_temp     - DS18B20 somewhere in the room, away from the ACs
 //   3. temp_near_ac  - one DS18B20 in front of each AC's air outlet:
@@ -17,16 +17,36 @@
 //
 // When it sends: every 5 minutes, and also as soon as presence changes (after it has
 // been stable for a few seconds), so the "empty room" rule (BR-06) starts on time.
+// The message also carries "command_url", so the server knows where to send commands
+// (the backend ignores fields it does not know, so this is safe).
+//
+// Issue #10 - controls the ACs over IR, like pressing the remote (ir_control.cpp).
+// The server sends commands exactly as it sends them to the simulator:
+//   POST http://<controller IP>:8100/command
+//   {"ac_id": "101-A", "action": "on" | "off" | "set", "setpoint": 24, "mode": "cool", "channel": "ir"}
+//   -> 200 {"ac_id": "101-A", "sent": true, "channel": "ir"}
+// IR is one-way, so "sent" does not mean "obeyed". VERIFY_DELAY_SEC after a command the
+// controller sends a reading, and the server checks the temperature next to the AC (spec 6.6).
+//
+// Issue #11 - relay on the contactor + current measurement (relay_control.cpp).
+//   POST /command {"ac_id": "101-A", "action": "off", "channel": "relay"}   -> AC disconnected
+//   POST /command {"ac_id": "101-A", "action": "on",  "channel": "relay"}   -> power back
+// Every AC with a current sensor gets "current_amps" in the reading: the average current since
+// the last reading, the same field and meaning as in the simulator.
 
 #include <Arduino.h>
 #include <cmath>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <WebServer.h>
 #include <time.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <ld2410.h>
 #include <ArduinoJson.h>
+
+#include "ir_control.h"
+#include "relay_control.h"
 
 #if __has_include("config.h")
 #include "config.h"
@@ -51,6 +71,7 @@ static const char *TIMEZONE_ISRAEL = "IST-2IDT,M3.4.4/26,M10.5.0";
 OneWire oneWire(PIN_ONEWIRE);
 DallasTemperature thermometers(&oneWire);
 ld2410 radar;
+WebServer commandServer(COMMAND_PORT);
 
 // ---------------------------------------------------------------- state
 bool reportedPresence = false;      // the value we told the server
@@ -63,6 +84,7 @@ unsigned long lastAttemptAt = 0;    // last attempt (successful or not)
 bool sendPending = true;            // send as soon as possible (true: right after boot)
 bool serverOk = false;
 bool radarStarted = false;
+unsigned long verifyAt = 0;         // send a reading at this time to verify a command (0 = none)
 
 // ---------------------------------------------------------------- helpers
 static bool isConfigured(const DeviceAddress a) {
@@ -181,6 +203,8 @@ static String buildMessage() {
   doc["controller_id"] = String(CONTROLLER_ID_PREFIX) + ROOM_ID;
   doc["room_id"] = ROOM_ID;
   if (clockSynced()) doc["timestamp"] = isoTimestamp();
+  if (WiFi.status() == WL_CONNECTED)
+    doc["command_url"] = "http://" + WiFi.localIP().toString() + ":" + String(COMMAND_PORT);
 
   if (radarAlive()) doc["presence"] = reportedPresence;
 
@@ -193,6 +217,8 @@ static String buildMessage() {
     item["ac_id"] = AC_LIST[i].acId;
     float t = readTemp(AC_LIST[i].address);
     if (!std::isnan(t)) item["temp_near_ac"] = t;
+    float amps = currentTakeAverage(AC_LIST[i].acId);  // NAN: no sensor here, or it is broken
+    if (!std::isnan(amps)) item["current_amps"] = amps;
   }
 
   String body;
@@ -233,19 +259,144 @@ static void updateLed() {
   digitalWrite(PIN_STATUS_LED, period && (millis() / period) % 2 ? HIGH : LOW);
 }
 
+// ---------------------------------------------------------------- commands from the server
+static void reply(int code, JsonDocument &doc) {
+  String body;
+  serializeJson(doc, body);
+  commandServer.send(code, "application/json", body);
+}
+
+static void replyError(int code, const String &message) {
+  JsonDocument doc;
+  doc["error"] = message;
+  reply(code, doc);
+  Serial.printf("[command] rejected: %s\n", message.c_str());
+}
+
+static bool tokenOk() {
+  String expected = COMMAND_TOKEN;
+  return expected.length() == 0 || commandServer.header("X-Aklima-Token") == expected;
+}
+
+// POST /command - the same fields and answers as the simulator (hardware/simulator/model.py, command()).
+static void handleCommand() {
+  if (!tokenOk()) return replyError(401, "wrong or missing X-Aklima-Token");
+
+  JsonDocument body;
+  if (deserializeJson(body, commandServer.arg("plain"))) return replyError(400, "body must be JSON");
+  if (!body["ac_id"].is<const char *>()) return replyError(400, "missing field 'ac_id'");
+  if (!body["action"].is<const char *>()) return replyError(400, "missing field 'action'");
+
+  String acId = body["ac_id"].as<const char *>();
+  String action = body["action"].as<const char *>();
+  String channel = body["channel"] | "ir";
+  String mode = body["mode"] | "";
+  float setpoint = body["setpoint"].is<float>() ? body["setpoint"].as<float>() : NAN;
+
+  if (channel == "relay") {
+    if (action != "on" && action != "off") return replyError(400, "relay action must be on or off");
+    RelayResult r = relaySet(acId, action == "on");
+    if (!r.ok) return replyError(400, r.error);
+    // The current changes at once, so report soon: the server sees right away that it worked.
+    verifyAt = millis() + RELAY_VERIFY_DELAY_SEC * 1000UL;
+    if (verifyAt == 0) verifyAt = 1;
+    JsonDocument doc;
+    doc["ac_id"] = acId;
+    doc["sent"] = true;
+    doc["channel"] = "relay";
+    return reply(200, doc);
+  }
+  if (channel != "ir") return replyError(400, "channel must be ir or relay");
+  if (!irHasAc(acId)) return replyError(400, "Unknown AC " + acId);
+
+  IrResult result = irSend(acId, action, setpoint, mode);
+  if (!result.ok) return replyError(400, result.error);
+
+  verifyAt = millis() + VERIFY_DELAY_SEC * 1000UL;
+  if (verifyAt == 0) verifyAt = 1;
+
+  JsonDocument doc;
+  doc["ac_id"] = acId;
+  doc["sent"] = true;
+  doc["channel"] = "ir";
+  reply(200, doc);
+}
+
+// GET /state - what this controller knows, for debugging.
+static void handleState() {
+  String body = "{\"controller_id\":\"" + String(CONTROLLER_ID_PREFIX) + ROOM_ID + "\"";
+  body += ",\"room_id\":\"" + String(ROOM_ID) + "\"";
+  body += ",\"radar\":" + String(radarAlive() ? "true" : "false");
+  body += ",\"presence\":" + String(reportedPresence ? "true" : "false");
+  body += ",\"server_ok\":" + String(serverOk ? "true" : "false");
+  body += ",\"acs\":" + irStateJson();
+  body += ",\"power\":" + relayStateJson() + "}";
+  commandServer.send(200, "application/json", body);
+}
+
+static void startCommandServer() {
+  static const char *headers[] = {"X-Aklima-Token"};
+  commandServer.collectHeaders(headers, 1);
+  commandServer.on("/command", HTTP_POST, handleCommand);
+  commandServer.on("/state", HTTP_GET, handleState);
+  commandServer.onNotFound([]() { replyError(404, "not found - use POST /command or GET /state"); });
+  commandServer.begin();
+  Serial.printf("[command] listening on port %d (POST /command, GET /state)\n", COMMAND_PORT);
+}
+
 // ---------------------------------------------------------------- serial commands
 static void handleSerial() {
   if (!Serial.available()) return;
   String cmd = Serial.readStringUntil('\n');
   cmd.trim();
   if (cmd == "scan") scanThermometers();
+  else if (cmd == "learn") irSetLearning(!irIsLearning());
+  else if (cmd.startsWith("ir ")) {
+    // ir <ac id> on | off | set <temperature>      e.g.  ir 101-A on    ir 101-A set 23
+    String rest = cmd.substring(3);
+    rest.trim();
+    int a = rest.indexOf(' ');
+    String acId = a > 0 ? rest.substring(0, a) : rest;
+    String args = a > 0 ? rest.substring(a + 1) : "";
+    args.trim();
+    int b = args.indexOf(' ');
+    String action = b > 0 ? args.substring(0, b) : args;
+    float setpoint = b > 0 ? args.substring(b + 1).toFloat() : NAN;
+    IrResult r = irSend(acId, action, setpoint, "");
+    if (!r.ok) Serial.printf("[ir] %s\n", r.error.c_str());
+    else verifyAt = millis() + VERIFY_DELAY_SEC * 1000UL;
+  }
+  else if (cmd.startsWith("relay ")) {
+    // relay <ac id> on | off      e.g.  relay 101-A off
+    String rest = cmd.substring(6);
+    rest.trim();
+    int a = rest.indexOf(' ');
+    String acId = a > 0 ? rest.substring(0, a) : rest;
+    String what = a > 0 ? rest.substring(a + 1) : "";
+    what.trim();
+    if (what != "on" && what != "off") Serial.println("[relay] use: relay <ac> on|off");
+    else {
+      RelayResult r = relaySet(acId, what == "on");
+      if (!r.ok) Serial.printf("[relay] %s\n", r.error.c_str());
+      else verifyAt = millis() + RELAY_VERIFY_DELAY_SEC * 1000UL;
+    }
+  }
+  else if (cmd == "current") {
+    for (size_t i = 0; i < AC_COUNT; i++)
+      if (currentHasAc(AC_LIST[i].acId)) {
+        float a = currentNow(AC_LIST[i].acId);
+        if (std::isnan(a)) Serial.printf("[current] %s: sensor not answering - check wiring\n", AC_LIST[i].acId);
+        else Serial.printf("[current] %s: %.2f A\n", AC_LIST[i].acId, a);
+      }
+  }
+  else if (cmd == "calibrate") currentCalibrate();
   else if (cmd == "send") sendPending = true;
   else if (cmd == "status") {
     Serial.printf("[status] room %s | WiFi %s | server %s | radar %s | presence %s\n", ROOM_ID,
                   WiFi.status() == WL_CONNECTED ? "ok" : "down", serverOk ? "ok" : "not answering",
                   radarAlive() ? "ok" : "NOT CONNECTED", reportedPresence ? "occupied" : "empty");
   } else if (cmd.length()) {
-    Serial.println("commands: scan | send | status");
+    Serial.println("commands: scan | send | status | learn | ir <ac> on|off|set <temp> | relay <ac> on|off | current | calibrate");
   }
 }
 
@@ -264,16 +415,27 @@ void setup() {
   radarStarted = radar.begin(Serial2);
   Serial.printf("[radar] LD2410 %s\n", radarStarted ? "connected" : "NOT FOUND - check wiring (README.md)");
 
+  irSetup();
+  relaySetup();
   connectWifi();
+  startCommandServer();
 }
 
 void loop() {
+  commandServer.handleClient();
+  irLearnLoop();
+  relayLoop();
   updatePresence();
   handleSerial();
   updateLed();
 
   unsigned long now = millis();
   if (now - lastSendAt >= SEND_INTERVAL_SEC * 1000UL) sendPending = true;
+  if (verifyAt && (long)(now - verifyAt) >= 0) {  // a command was sent a few minutes ago
+    verifyAt = 0;
+    Serial.println("[command] sending a reading so the server can verify the last command");
+    sendPending = true;
+  }
 
   // Right after boot, give the radar and the clock a few seconds so the first
   // message is complete (otherwise the server would think the radar is broken).
