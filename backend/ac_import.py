@@ -16,6 +16,7 @@ import re
 import sys
 import zipfile
 from datetime import date, datetime
+from itertools import islice
 
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ERROR_CODES
@@ -78,7 +79,8 @@ def _read_rows(file):
         try:
             lines = ([_text(v) for v in row] for row in workbook.worksheets[0].iter_rows(values_only=True))
             header = next(lines, [])
-            table = [(number, row) for number, row in enumerate(lines, start=2) if any(row)]
+            filled = ((number, row) for number, row in enumerate(lines, start=2) if any(row))
+            table = list(islice(filled, MAX_ROWS + 1))  # שורה אחת יותר, כדי לדעת שעברנו את הגבול
         finally:
             workbook.close()
     except ImportFailed:
@@ -182,15 +184,15 @@ def _check_row(conn, cells, seen_tags):
 
 def _save(conn, ac, now):
     """מוסיפה או מעדכנת מזגן אחד. מחזירה True אם נוצר חדש."""
-    if conn.execute("SELECT 1 FROM acs WHERE tag = ?", (ac["tag"],)).fetchone():
-        # רק הפרטים שבקובץ. ההיסטוריה, השעות, המצב והראשי לא משתנים, ותא ריק לא מוחק ערך שמור
-        conn.execute(
-            """UPDATE acs SET position_in_room = COALESCE(:position_in_room, position_in_room),
-                   manufacturer = COALESCE(:manufacturer, manufacturer), model = COALESCE(:model, model),
-                   year = COALESCE(:year, year), power_kw = COALESCE(:power_kw, power_kw),
-                   is_new = :is_new, control_method = :control_method,
-                   can_remote_power = :has_relay, has_current_sensor = :has_relay
-               WHERE tag = :tag""", ac)
+    # מזגן קיים: רק הפרטים שבקובץ. ההיסטוריה, השעות, המצב והראשי לא משתנים, ותא ריק לא מוחק ערך שמור
+    updated = conn.execute(
+        """UPDATE acs SET position_in_room = COALESCE(:position_in_room, position_in_room),
+               manufacturer = COALESCE(:manufacturer, manufacturer), model = COALESCE(:model, model),
+               year = COALESCE(:year, year), power_kw = COALESCE(:power_kw, power_kw),
+               is_new = :is_new, control_method = :control_method,
+               can_remote_power = :has_relay, has_current_sensor = :has_relay
+           WHERE tag = :tag""", ac).rowcount
+    if updated:
         return False
     conn.execute(
         """INSERT INTO acs (id, tag, room_id, position_in_room, manufacturer, model, year, power_kw,
