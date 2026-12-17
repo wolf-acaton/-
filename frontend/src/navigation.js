@@ -6,10 +6,11 @@ export const ROLE_LABELS = {
   management: "הנהלה",
 };
 
-const ALL = ["caretaker", "secretary", "management"];
+const ALL = Object.keys(ROLE_LABELS);
 
 // כל המסכים, ומי רשאית להיכנס לכל אחד (roles).
 // inMenu: false – מסך שצריך מספר בכתובת, ולכן לא מופיע בתפריט.
+// מסך חדש ב-App.jsx חייב להופיע גם כאן, אחרת הוא חסום לכולן.
 // ההרשאות האמיתיות נבדקות בשרת. כאן זו רק נוחות.
 const screens = [
   { to: "/", label: "מפת קומות", roles: ALL },
@@ -30,5 +31,5 @@ export function menuFor(role) {
 
 export function canOpen(pathname, role) {
   const screen = screens.find((s) => matchPath(s.to, pathname));
-  return !screen || screen.roles.includes(role); // כתובת לא מוכרת: יוצג "העמוד לא נמצא"
+  return Boolean(screen) && screen.roles.includes(role);
 }

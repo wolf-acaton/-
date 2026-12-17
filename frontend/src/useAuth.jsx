@@ -14,6 +14,8 @@ import { apiGet, apiPost, setTokenSource, setUnauthorizedHandler } from "./api.j
 export const TOKEN_KEY = "aklima_token";
 export const USER_KEY = "aklima_user";
 
+const CHECK_TIMEOUT_MS = 5000; // כמה זמן מחכים לשרת בבדיקה שבטעינה
+
 function readSession() {
   try {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -44,26 +46,21 @@ export function AuthProvider({ children }) {
     setSession({ token: null, user: null });
   }, []);
 
-  const login = useCallback(
-    async (username, password) => {
-      const data = await apiPost("/api/login", { username, password });
-      saveSession(data.token, data.user);
-    },
-    [saveSession]
-  );
+  async function login(username, password) {
+    const data = await apiPost("/api/login", { username, password });
+    saveSession(data.token, data.user);
+  }
 
   // בטעינת האתר: בודקים מול השרת שההתחברות השמורה עדיין בתוקף
   useEffect(() => {
     setUnauthorizedHandler(logout);
     const { token } = readSession();
-    if (!token) {
-      setChecking(false);
-      return undefined;
-    }
+    if (!token) return undefined;
     let cancelled = false;
-    apiGet("/api/me")
+    apiGet("/api/me", { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) })
       .then((user) => {
-        if (!cancelled) saveSession(token, user);
+        // אם בינתיים יצאו או התחברו בלשונית אחרת, לא מחזירים את ההתחברות הישנה
+        if (!cancelled && readSession().token === token) saveSession(token, user);
       })
       .catch(() => {
         // 401 כבר ניתק דרך api.js. כשהשרת לא זמין נשארים מחוברות עם הפרטים השמורים.
@@ -75,6 +72,13 @@ export function AuthProvider({ children }) {
       cancelled = true;
     };
   }, [logout, saveSession]);
+
+  // כניסה או יציאה בלשונית אחרת של הדפדפן מתעדכנת גם כאן
+  useEffect(() => {
+    const sync = () => setSession(readSession());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
 
   if (checking) return <p className="checking">בודקת התחברות...</p>;
 

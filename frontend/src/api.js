@@ -28,8 +28,8 @@ async function request(path, options = {}) {
   return res.json();
 }
 
-export function apiGet(path) {
-  return request(path);
+export function apiGet(path, options) {
+  return request(path, options);
 }
 
 export function apiPost(path, body) {
