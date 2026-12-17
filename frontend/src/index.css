@@ -33,3 +33,36 @@ body {
   justify-content: space-between;
   align-items: center;
 }
+
+.login {
+  max-width: 300px;
+  margin: 80px auto;
+  padding: 24px;
+  border: 1px solid #ccc;
+}
+
+.login label {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.login input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+}
+
+.login button {
+  width: 100%;
+  padding: 8px;
+}
+
+.error {
+  color: #b00020;
+}
+
+.checking {
+  padding: 24px;
+}
