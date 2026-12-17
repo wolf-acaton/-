@@ -1,9 +1,22 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api import acs, alerts, auth, commands, decisions, faults, live, rooms, savings, sensors, settings, timetable, users, weather
+from db.upgrade import upgrade
 
-app = FastAPI(title="Aklima API")
+
+@asynccontextmanager
+async def lifespan(app):
+    # מסד ישן אחרי git pull: מוסיפים מה שחסר (טבלאות, עמודות, כללים, הגדרות), בלי למחוק נתונים
+    for change in upgrade():
+        logging.getLogger("uvicorn.error").info("db.upgrade: %s", change)
+    yield
+
+
+app = FastAPI(title="Aklima API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
