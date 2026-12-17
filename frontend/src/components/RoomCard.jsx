@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 const MARKS = {
   suspect: "חשד לתקלה",
-  faulty: "תקול",
+  faulty: "תקול – בטיפול", // כך המזכירה רואה שהמערכת כבר יודעת על התקלה (#44)
   "running-empty": "⚠ מזגן דולק בחדר ריק",
   stale: "אין נתונים עדכניים",
 };
