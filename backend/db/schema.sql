@@ -205,3 +205,11 @@ CREATE TABLE settings (
     value        TEXT NOT NULL,
     description  TEXT
 );
+
+-- חריג לשעת הסגירה ביום מיוחד (אישיו #22). בלי חריג: closing_time מההגדרות.
+-- שעה לפני שעת החיבור בבוקר היא אחרי חצות של אותו ערב: "00:30" ב-2026-12-18 = הלילה שבין 18.12 ל-19.12.
+CREATE TABLE closing_exceptions (
+    date          TEXT PRIMARY KEY,                -- "2026-12-18"
+    closing_time  TEXT NOT NULL,                   -- "23:30"
+    note          TEXT                             -- למשל "מסיבה"
+);

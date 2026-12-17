@@ -3,21 +3,28 @@
 כל משתמשת מחוברת יכולה לקרוא. רק אב הבית משנה: ערכי כלל, הפעלה וכיבוי של כלל,
 הגדרות (שעת הסגירה, מחיר קוט"ש, מצב "מעקב בלבד") ושעת סיום של שנתון.
 השינוי נשמר במסד ונכנס לתוקף בלי לשנות קוד.
+
+חריגים לשעת הסגירה (אישיו #22): ימים מיוחדים עם שעת סגירה אחרת.
+כל הקוד קורא את שעת הסגירה רק דרך closing_time_for(conn, day).
 """
 
 import json
 import math
 import re
+from datetime import date
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from auth.current_user import get_current_user
 from auth.permissions import CARETAKER
 from db.database import connect
+from sensor_readings import current_time
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
 TIME_PATTERN = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+NOTE_MAX_LENGTH = 100
 
 # BR-04 (חימום מראש) בוטל בחלק א' (החלטה 4): אין חימום אוטומטי, ולכן אי אפשר להפעיל אותו.
 CANCELLED_RULES = {"BR-04"}
@@ -39,6 +46,10 @@ class SettingsError(ValueError):
     """קלט לא תקין. ההודעה בעברית, ומוצגת למשתמשת כמו שהיא."""
 
 
+class ExceptionExists(SettingsError):
+    """כבר יש חריג לתאריך הזה (409)."""
+
+
 # ---------- בדיקת ערכים ----------
 
 def _is_number(value):
@@ -54,6 +65,16 @@ def _is_number(value):
 def _check_time(value, label):
     if not isinstance(value, str) or not TIME_PATTERN.fullmatch(value):
         raise SettingsError(f"{label}: צריך שעה בפורמט HH:MM, למשל 22:00")
+
+
+def _check_date(value):
+    """תאריך בפורמט YYYY-MM-DD שקיים בלוח (לא 2026-02-30)."""
+    if isinstance(value, str) and DATE_PATTERN.fullmatch(value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise SettingsError("תאריך: צריך תאריך קיים בפורמט YYYY-MM-DD, למשל 2026-12-18")
 
 
 def _check_number(value, label, positive=False):
@@ -202,6 +223,99 @@ def update_grade_end_time(conn, grade_id, data):
     return {**dict(grade), "day_end_time": day_end_time}
 
 
+def read_setting(conn, key):
+    """הערך של הגדרה, בסוג הנכון (שעה כטקסט, מחיר כמספר, מצב כ-true/false)."""
+    row = conn.execute("SELECT * FROM settings WHERE key = ?", (key,)).fetchone()
+    return setting_out(row)["value"]
+
+
+def read_rule(conn, code):
+    """כלל אחד, כמו שהוא מוחזר למסך: params, is_active וכו'."""
+    return rule_out(conn.execute("SELECT * FROM rules WHERE code = ?", (code,)).fetchone())
+
+
+# ---------- חריגים לשעת הסגירה ----------
+
+def closing_time_for(conn, day):
+    """שעת הסגירה בערב של התאריך day (date): החריג של אותו תאריך, ואם אין – closing_time מההגדרות."""
+    row = conn.execute("SELECT closing_time FROM closing_exceptions WHERE date = ?",
+                       (day.isoformat(),)).fetchone()
+    return row["closing_time"] if row else read_setting(conn, "closing_time")
+
+
+def exception_out(row):
+    return {"date": row["date"], "closing_time": row["closing_time"], "note": row["note"]}
+
+
+def _check_note(note):
+    """הערה לא חובה. ריקה נשמרת כ-NULL."""
+    if note is None:
+        return None
+    if not isinstance(note, str):
+        raise SettingsError("הערה: צריך טקסט")
+    note = note.strip()
+    if len(note) > NOTE_MAX_LENGTH:
+        raise SettingsError(f"הערה: עד {NOTE_MAX_LENGTH} תווים")
+    return note or None
+
+
+def _check_not_past(conn, day):
+    """אי אפשר להוסיף, לשנות או למחוק חריג של תאריך שעבר: הוא כבר חלק מההיסטוריה."""
+    if day < current_time(conn).date():
+        raise SettingsError("התאריך כבר עבר. אפשר לטפל רק בחריגים מהיום והלאה")
+
+
+def _exception_values(data, allowed=("closing_time", "note")):
+    """שעת הסגירה וההערה מגוף הבקשה, אחרי בדיקה."""
+    if set(data) - set(allowed):
+        raise SettingsError(f"אפשר לשלוח רק: {', '.join(allowed)}")
+    _check_time(data.get("closing_time"), "שעת הסגירה")
+    return data["closing_time"], _check_note(data.get("note"))
+
+
+def _find_exception(conn, day):
+    return conn.execute("SELECT * FROM closing_exceptions WHERE date = ?", (day.isoformat(),)).fetchone()
+
+
+def upcoming_exceptions(conn):
+    """החריגים מהיום והלאה, לפי התאריך. חריגים ישנים נשארים במסד אבל לא מוצגים."""
+    today = current_time(conn).date().isoformat()
+    return conn.execute("SELECT * FROM closing_exceptions WHERE date >= ? ORDER BY date", (today,)).fetchall()
+
+
+def create_exception(conn, data):
+    data = _check_object(data)
+    day = _check_date(data.get("date"))
+    closing_time, note = _exception_values(data, allowed=("date", "closing_time", "note"))
+    _check_not_past(conn, day)
+    if _find_exception(conn, day) is not None:
+        raise ExceptionExists(f"כבר יש חריג לתאריך {day.isoformat()}. אפשר לערוך אותו")
+    conn.execute("INSERT INTO closing_exceptions (date, closing_time, note) VALUES (?, ?, ?)",
+                 (day.isoformat(), closing_time, note))
+    return {"date": day.isoformat(), "closing_time": closing_time, "note": note}
+
+
+def update_exception(conn, date_text, data):
+    day = _check_date(date_text)
+    if _find_exception(conn, day) is None:
+        return None
+    closing_time, note = _exception_values(_check_object(data))
+    _check_not_past(conn, day)
+    conn.execute("UPDATE closing_exceptions SET closing_time = ?, note = ? WHERE date = ?",
+                 (closing_time, note, day.isoformat()))
+    return {"date": day.isoformat(), "closing_time": closing_time, "note": note}
+
+
+def delete_exception(conn, date_text, _data=None):
+    day = _check_date(date_text)
+    row = _find_exception(conn, day)
+    if row is None:
+        return None
+    _check_not_past(conn, day)
+    conn.execute("DELETE FROM closing_exceptions WHERE date = ?", (day.isoformat(),))
+    return exception_out(row)
+
+
 # ---------- כתובות ----------
 
 def require_caretaker(user=Depends(get_current_user)):
@@ -210,13 +324,20 @@ def require_caretaker(user=Depends(get_current_user)):
     return user
 
 
-def _save(update, key, data, missing):
-    """מריצה שינוי במסד ומתרגמת את התוצאה לתשובה: 404 כשלא נמצא, 400 על קלט לא תקין."""
+def _run(action, *args):
+    """מריצה שינוי במסד. קלט לא תקין: 400 (או 409 כשהחריג כבר קיים), עם ההודעה בעברית."""
     try:
         with connect() as conn:
-            row = update(conn, key, data)
+            return action(conn, *args)
+    except ExceptionExists as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
     except SettingsError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+def _save(update, key, data, missing):
+    """כמו _run, ו-404 כשמה שמשנים לא נמצא."""
+    row = _run(update, key, data)
     if row is None:
         raise HTTPException(status_code=404, detail=missing)
     return row
@@ -253,3 +374,27 @@ def put_setting(key: str, data=Body(None), user=Depends(require_caretaker)):
 def put_grade_end_time(grade_id: int, data=Body(None), user=Depends(require_caretaker)):
     """גוף הבקשה: {"day_end_time": "13:30"}."""
     return grade_out(_save(update_grade_end_time, grade_id, data, "השנתון לא נמצא"))
+
+
+@router.get("/closing-exceptions")
+def list_closing_exceptions(user=Depends(get_current_user)):
+    """החריגים לשעת הסגירה, מהיום והלאה."""
+    with connect() as conn:
+        return [exception_out(r) for r in upcoming_exceptions(conn)]
+
+
+@router.post("/closing-exceptions")
+def post_closing_exception(data=Body(None), user=Depends(require_caretaker)):
+    """גוף הבקשה: {"date": "2026-12-18", "closing_time": "23:30", "note": "מסיבה"}. ההערה לא חובה."""
+    return _run(create_exception, data)
+
+
+@router.put("/closing-exceptions/{day}")
+def put_closing_exception(day: str, data=Body(None), user=Depends(require_caretaker)):
+    """גוף הבקשה: {"closing_time": "23:30", "note": "מסיבה"}."""
+    return _save(update_exception, day, data, "אין חריג לתאריך הזה")
+
+
+@router.delete("/closing-exceptions/{day}")
+def delete_closing_exception(day: str, user=Depends(require_caretaker)):
+    return _save(delete_exception, day, None, "אין חריג לתאריך הזה")

@@ -7,7 +7,7 @@ from datetime import datetime
 from alerts import CARETAKER, create_alert
 from decision_log import record_decision
 from room_state import running_by_sensors
-from sensor_readings import latest_time
+from sensor_readings import current_time
 
 DEFAULT_HARDWARE_URL = "http://localhost:8100"
 MAX_ATTEMPTS = 2
@@ -40,9 +40,7 @@ def transmit(payload):
 
 
 def _now(conn):
-    latest = latest_time(conn)
-    moment = latest or datetime.now()
-    return moment.isoformat(timespec="seconds")
+    return current_time(conn).isoformat(timespec="seconds")
 
 
 def _payload(command):

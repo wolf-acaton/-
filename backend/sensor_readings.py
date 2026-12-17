@@ -58,6 +58,11 @@ def latest_time(conn):
     return datetime.fromisoformat(row["t"]) if row["t"] else None
 
 
+def current_time(conn):
+    """השעה של המערכת: הקריאה האחרונה של החיישנים (השעון של הסימולטור), ואם אין – השעה במחשב."""
+    return latest_time(conn) or datetime.now()
+
+
 def controllers_status(conn, room_ids, now=None):
     now = now or latest_time(conn)
     last_by_room = {
