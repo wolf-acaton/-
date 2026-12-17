@@ -87,7 +87,7 @@ def run_computer_room_protection(conn, room_id, timestamp):
     """נקראת אחרי כל קריאת חיישנים. מחזירה את הפקודות שנשלחו: [(ac_id, action), ...]."""
     rule = read_rule(conn, RULE)
     room = conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
-    if not rule["is_active"] or room is None or not room["is_computer_room"]:
+    if not rule["is_active"] or not room["is_computer_room"]:
         return []
     state = room_state(conn, room)
     if state["presence"]:
