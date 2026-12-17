@@ -1,0 +1,116 @@
+"""Tests for the simulator. Run from this folder:  python -m unittest -v"""
+
+import unittest
+from datetime import datetime
+
+from model import SimError, Simulation
+from simulator import run_command
+
+
+def new_sim(hhmm="09:00"):
+    h, m = map(int, hhmm.split(":"))
+    return Simulation(datetime(2026, 6, 15, h, m), seed=1)
+
+
+def run_minutes(sim, minutes):
+    for _ in range(minutes):
+        sim.step()
+
+
+def room_msg(sim, room_id):
+    return next((m for m in sim.readings() if m["room_id"] == room_id), None)
+
+
+class TestBuilding(unittest.TestCase):
+    def test_38_rooms_76_acs(self):
+        sim = new_sim()
+        self.assertEqual(len(sim.rooms), 38)
+        self.assertEqual(len(sim.acs), 76)
+
+    def test_full_school_day_runs(self):
+        sim = new_sim("07:00")
+        readings = 0
+        while sim.now_min() < 23 * 60:
+            sim.step()
+            if sim.now_min() % 5 == 0:
+                readings += len(sim.readings())
+        self.assertEqual(readings, 38 * 192)  # every room, every 5 minutes, 16 hours
+
+
+class TestCommands(unittest.TestCase):
+    def test_ac_cools_the_room(self):
+        sim = new_sim("12:00")
+        room = sim.rooms["101"]
+        room.temp = 30
+        sim.command("101-A", "on", setpoint=24)
+        run_minutes(sim, 40)
+        self.assertLess(room.temp, 25.5)
+
+    def test_off_command(self):
+        sim = new_sim()
+        sim.command("101-A", "on")
+        sim.command("101-A", "off")
+        self.assertFalse(sim.acs["101-A"].on)
+
+    def test_relay_cuts_power(self):
+        sim = new_sim()
+        sim.command("101-A", "on")
+        sim.command("101-A", "off", channel="relay")
+        run_minutes(sim, 5)
+        msg = room_msg(sim, "101")
+        self.assertEqual(msg["acs"][0]["current_amps"], 0.0)
+
+    def test_relay_only_where_there_is_one(self):
+        sim = new_sim()
+        with self.assertRaises(SimError):
+            sim.command("101-B", "off", channel="relay")
+
+
+class TestFaults(unittest.TestCase):
+    def test_not_cooling(self):
+        sim = new_sim("12:00")
+        room = sim.rooms["101"]
+        room.temp = 28
+        run_command(sim, "fault cooling 101-A", {})
+        sim.command("101-A", "on", setpoint=24)
+        sim.rooms["101"].acs[1].on = False
+        run_minutes(sim, 20)
+        msg = room_msg(sim, "101")
+        self.assertGreater(room.temp, 27.5)                    # temperature did not drop
+        self.assertGreater(msg["acs"][0]["current_amps"], 5)   # but the AC draws current
+
+    def test_not_responding(self):
+        sim = new_sim()
+        run_command(sim, "fault noresponse 101-A", {})
+        sim.command("101-A", "on")
+        self.assertFalse(sim.acs["101-A"].on)
+        sim.remote("101-A", "on")
+        self.assertFalse(sim.acs["101-A"].on)
+
+    def test_sensor_stops_sending(self):
+        sim = new_sim()
+        run_command(sim, "fault sensor 101 presence", {})
+        run_command(sim, "fault sensor 102 temp:102-A", {})
+        run_command(sim, "fault sensor 103", {})
+        msgs = {m["room_id"]: m for m in sim.readings()}
+        self.assertNotIn("presence", msgs["101"])
+        self.assertIn("room_temp", msgs["101"])
+        self.assertNotIn("temp_near_ac", msgs["102"]["acs"][0])
+        self.assertNotIn("103", msgs)
+
+    def test_clear(self):
+        sim = new_sim()
+        run_command(sim, "fault cooling 101-A", {})
+        run_command(sim, "fault sensor 101", {})
+        run_command(sim, "clear 101", {})
+        self.assertEqual(sim.active_faults(), [])
+
+    def test_bad_commands_give_a_message(self):
+        sim = new_sim()
+        self.assertIn("error", run_command(sim, "fault cooling 999-Z", {}))
+        self.assertIn("error", run_command(sim, "fault sensor 101 banana", {}))
+        self.assertIn("unknown command", run_command(sim, "dance", {}))
+
+
+if __name__ == "__main__":
+    unittest.main()
