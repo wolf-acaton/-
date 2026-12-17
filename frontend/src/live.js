@@ -5,7 +5,7 @@
 //   rooms: אובייקט  { "101": {...}, "102": {...} }  שמתעדכן לבד כשמשהו משתנה בשרת.
 
 import { useEffect, useState } from "react";
-import { API_URL } from "./api.js";
+import { API_URL, apiGet } from "./api.js";
 
 export function liveUrl(token) {
   const wsBase = API_URL.replace(/^http/, "ws");
@@ -26,8 +26,15 @@ export function useLiveRooms(token) {
       socket = new WebSocket(liveUrl(token));
       socket.onopen = () => setConnected(true);
       socket.onclose = () => {
+        if (stopped) return;
         setConnected(false);
-        if (!stopped) retry = setTimeout(open, 3000); // מתחברים שוב אחרי 3 שניות
+        // בודקים אם עדיין מחוברות: אם הטוקן פג, api.js מנתק ועוברים ל-/login.
+        // אחרת (למשל השרת נפל לרגע) מתחברים שוב אחרי 3 שניות.
+        apiGet("/api/me", { signal: AbortSignal.timeout(5000) })
+          .catch(() => {})
+          .finally(() => {
+            if (!stopped) retry = setTimeout(open, 3000);
+          });
       };
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
