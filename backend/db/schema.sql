@@ -225,3 +225,20 @@ CREATE TABLE closing_exceptions (
     closing_time  TEXT NOT NULL,                   -- "23:30"
     note          TEXT                             -- למשל "מסיבה"
 );
+
+-- תחזית מזג אוויר לפי שעות לבני ברק (אישיו #20, FR-04). נמשכת פעם בשעה.
+-- כשהמשיכה נכשלת נשארת התחזית הקודמת. manual = ערך שהוכנס ידנית להדגמה, המשיכה לא דורסת אותו.
+CREATE TABLE weather_forecast (
+    hour         TEXT PRIMARY KEY,                 -- "2026-12-18T08:00", שעון ישראל
+    temperature  REAL NOT NULL,
+    source       TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'manual')),
+    fetched_at   TEXT NOT NULL
+);
+
+-- כל ניסיון למשוך תחזית (לפי השעון האמיתי), כדי למשוך פעם בשעה ולהראות מתי עודכן לאחרונה.
+CREATE TABLE weather_fetches (
+    id            INTEGER PRIMARY KEY,
+    attempted_at  TEXT NOT NULL,
+    ok            INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    message       TEXT
+);
