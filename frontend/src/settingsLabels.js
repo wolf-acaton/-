@@ -18,6 +18,8 @@ export const PARAM_LABELS = {
   two_acs_from_computer_room: "שני מזגנים בחדר מחשבים מ- (°)",
   on_at: "הדלקה ב- (°)",
   off_at: "כיבוי ב- (°)",
+  active_from: "פועל משעה",
+  active_until: "פועל עד שעה",
   valid_min: "תוקף (דקות)",
   setting: "השעה לפי",
   reconnect_at: "חיבור מחדש בבוקר",

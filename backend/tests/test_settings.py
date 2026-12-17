@@ -144,7 +144,8 @@ class TestSettings(unittest.TestCase):
     def test_caretaker_changes_values_and_active_together(self):
         res = self.patch_rule("BR-10", {"params": {"on_at": 31, "off_at": 28.5}, "is_active": False})
         self.assertEqual(res.status_code, 200, res.text)
-        self.assertEqual(self.rule_in_db("BR-10"), ({"on_at": 31, "off_at": 28.5}, False))
+        self.assertEqual(self.rule_in_db("BR-10"), ({"on_at": 31, "off_at": 28.5, "active_from": "00:00",
+                                                     "active_until": "00:00"}, False))
 
     def test_caretaker_changes_boolean_and_time_params(self):
         self.assertEqual(self.patch_rule("BR-07", {"params": {"only_after_system_off": False}}).status_code, 200)
