@@ -7,17 +7,21 @@ const MARKS = {
   stale: "אין נתונים עדכניים",
 };
 
-function Mark({ type }) {
+export function Mark({ type }) {
   return <span className={`mark mark-${type}`}>{MARKS[type]}</span>;
 }
 
-function AcPower({ running }) {
+export function AcPower({ running }) {
   return <span className={running ? "ac-on" : "ac-off"}>{running ? "● דולק" : "○ כבוי"}</span>;
 }
 
-function presenceText(presence) {
+export function presenceText(presence) {
   if (presence === null) return "לא ידוע";
   return presence ? "יש" : "אין";
+}
+
+export function temperatureText(temperature) {
+  return temperature === null ? "לא ידוע" : `${temperature.toFixed(1)}°`;
 }
 
 // כרטיס של חדר אחד במפת הקומות. room: חדר כמו שהוא מגיע מ-useLiveRooms.
@@ -34,7 +38,7 @@ export default function RoomCard({ room }) {
     <Link to={`/rooms/${id}`} className={cardClass}>
       <h3>חדר {id}</h3>
       <div>נוכחות: {presenceText(presence)}</div>
-      <div>טמפרטורה: {temperature === null ? "לא ידוע" : `${temperature.toFixed(1)}°`}</div>
+      <div>טמפרטורה: {temperatureText(temperature)}</div>
 
       <ul className="room-acs">
         {acs.map((ac) => (
