@@ -1,0 +1,90 @@
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, alerts_for_user, mark_read,
+                    same_event_ids, set_outcome, unread_count)
+from auth.current_user import get_current_user
+from auth.permissions import can_control_room
+from commands import send_command
+from db.database import connect
+from room_state import room_state
+
+router = APIRouter(prefix="/api/alerts", tags=["alerts"])
+
+
+def alert_out(row):
+    needs_response = row["type"] == EMPTY_ROOM and not row["outcome"]
+    return {
+        "id": row["id"],
+        "timestamp": row["timestamp"],
+        "type": row["type"],
+        "room_id": row["room_id"],
+        "ac_id": row["ac_id"],
+        "message": row["message"],
+        "outcome": row["outcome"],
+        "is_read": bool(row["is_read"]),
+        "is_evening": bool(row["is_evening"]),
+        "needs_response": needs_response,
+        "countdown_minutes": EMPTY_ROOM_MINUTES_TO_OFF if needs_response else None,
+    }
+
+
+class Response(BaseModel):
+    choice: Literal["turn_off", "keep_on"]
+
+
+@router.get("")
+def list_alerts(unread: bool = False, limit: int = 100, user=Depends(get_current_user)):
+    limit = max(1, min(limit, 500))
+    with connect() as conn:
+        rows = alerts_for_user(conn, user["id"], unread_only=unread, limit=limit)
+    return [alert_out(r) for r in rows]
+
+
+@router.get("/unread-count")
+def get_unread_count(user=Depends(get_current_user)):
+    with connect() as conn:
+        return {"unread": unread_count(conn, user["id"])}
+
+
+@router.post("/{alert_id}/read")
+def read_alert(alert_id: int, user=Depends(get_current_user)):
+    with connect() as conn:
+        if not mark_read(conn, alert_id, user["id"]):
+            raise HTTPException(status_code=404, detail="ההתראה לא נמצאה")
+    return {"ok": True}
+
+
+@router.post("/{alert_id}/respond")
+def respond_to_alert(alert_id: int, body: Response, user=Depends(get_current_user)):
+    with connect() as conn:
+        alert = conn.execute(
+            "SELECT * FROM alerts WHERE id = ? AND recipient_user_id = ?", (alert_id, user["id"])
+        ).fetchone()
+        if alert is None:
+            raise HTTPException(status_code=404, detail="ההתראה לא נמצאה")
+        if alert["type"] != EMPTY_ROOM:
+            raise HTTPException(status_code=400, detail="אפשר להגיב רק להתראת חדר ריק")
+        if alert["outcome"]:
+            raise HTTPException(status_code=409, detail=f"כבר טופל: {alert['outcome']}")
+        room = conn.execute("SELECT * FROM rooms WHERE id = ?", (alert["room_id"],)).fetchone()
+        if room is None or not can_control_room(user, room):
+            raise HTTPException(status_code=403, detail="אין הרשאה לשלוט בחדר הזה")
+
+        turned_off = []
+        if body.choice == "turn_off":
+            for ac in room_state(conn, room)["acs"]:
+                if ac["running"]:
+                    send_command(conn, ac["id"], "off", "כיבוי עכשיו מהתראת חדר ריק",
+                                 source="dashboard", user_id=user["id"])
+                    turned_off.append(ac["id"])
+            outcome = f"כובה עכשיו על ידי {user['name']}"
+        else:
+            outcome = f"הושאר פועל על ידי {user['name']}"
+
+        set_outcome(conn, same_event_ids(conn, alert), outcome)
+        mark_read(conn, alert_id, user["id"])
+        updated = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+    return {"alert": alert_out(updated), "turned_off": turned_off}

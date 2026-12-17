@@ -18,7 +18,8 @@ CREATE TABLE rooms (
     id                TEXT PRIMARY KEY,            -- "101" (קומה + מספר), כמו בסימולטור
     floor             INTEGER NOT NULL,
     grade_id          INTEGER REFERENCES grades(id),   -- NULL בחדרי מחשבים
-    is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1))
+    is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1)),
+    command_url       TEXT                         -- לאן שולחים פקודות ללוח של החדר (מגיע בהודעות של הלוח)
 );
 
 -- מזגן
@@ -93,9 +94,28 @@ CREATE TABLE decisions (
     -- חלק א': auto = החלטה אוטומטית, remote = שינוי בשלט, dashboard = פקודה מהלוח, system = המערכת (למשל כיבוי לילה)
     source     TEXT NOT NULL CHECK (source IN ('auto', 'remote', 'dashboard', 'system')),
     rule_code  TEXT REFERENCES rules(code),
-    user_id    INTEGER REFERENCES users(id)
+    user_id    INTEGER REFERENCES users(id),
+    -- מצב "מעקב בלבד" (אישיו #23): 1 = "הייתי עושה...", הפקודה לא נשלחה והמזגן לא השתנה
+    would_do   INTEGER NOT NULL DEFAULT 0 CHECK (would_do IN (0, 1))
 );
 CREATE INDEX idx_decisions_ac_time ON decisions(ac_id, timestamp);
+
+CREATE TABLE commands (
+    id           INTEGER PRIMARY KEY,
+    ac_id        TEXT NOT NULL REFERENCES acs(id),
+    action       TEXT NOT NULL CHECK (action IN ('on', 'off', 'set', 'relay_on', 'relay_off')),
+    channel      TEXT NOT NULL CHECK (channel IN ('ir', 'relay')),
+    setpoint     REAL,
+    mode         TEXT CHECK (mode IN ('cool', 'heat')),
+    decision_id  INTEGER REFERENCES decisions(id),
+    sent_at      TEXT NOT NULL,
+    attempts     INTEGER NOT NULL DEFAULT 1,
+    -- cancelled: לא בוצעה, ולא נשלחה שוב כי עברנו למצב "מעקב בלבד" (אישיו #23)
+    status       TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'verified', 'failed', 'sent', 'replaced', 'cancelled')),
+    checked_at   TEXT
+);
+CREATE INDEX idx_commands_ac_status ON commands(ac_id, status);
 
 -- התראה (נשמרת 30 יום)
 CREATE TABLE alerts (
@@ -121,23 +141,42 @@ CREATE TABLE faults (
     room_id       TEXT NOT NULL REFERENCES rooms(id),
     sensor        TEXT,                            -- בתקלת חיישן: presence / room_temp / temp:101-A ...
     source        TEXT NOT NULL CHECK (source IN ('auto', 'caretaker')),
-    description   TEXT NOT NULL,                   -- מה זוהה, או התיאור של אב הבית
+    description   TEXT NOT NULL CHECK (length(trim(description)) > 0),  -- מה זוהה, או התיאור של אב הבית
+    -- חשד / פתוחה / בטיפול / תוקן ובבדיקה / נסגרה (אישיו #19). המעברים המותרים: backend/faults.py
     status        TEXT NOT NULL DEFAULT 'suspect'
-                  CHECK (status IN ('suspect', 'open', 'in_progress', 'closed')),
+                  CHECK (status IN ('suspect', 'open', 'in_progress', 'fixed_testing', 'closed')),
     close_reason  TEXT CHECK (close_reason IN ('fixed', 'false_alarm')),
     reopened      INTEGER NOT NULL DEFAULT 0 CHECK (reopened IN (0, 1)),
+    opened_by     INTEGER REFERENCES users(id),    -- אב הבית שהוסיף (NULL בזיהוי אוטומטי)
     opened_at     TEXT NOT NULL,
     updated_at    TEXT NOT NULL,
     closed_at     TEXT,
-    CHECK (kind = 'sensor' OR ac_id IS NOT NULL)
+    CHECK (kind = 'sensor' OR ac_id IS NOT NULL),
+    CHECK ((status = 'closed') = (close_reason IS NOT NULL AND closed_at IS NOT NULL))
 );
 CREATE INDEX idx_faults_status ON faults(status);
+CREATE INDEX idx_faults_ac ON faults(ac_id);
+CREATE INDEX idx_faults_room ON faults(room_id);
+
+-- היסטוריית סטטוסים של תקלה: כל מעבר נשמר עם תאריך, מי עשה אותו ולמה (אישיו #19)
+CREATE TABLE fault_status_history (
+    id           INTEGER PRIMARY KEY,
+    fault_id     INTEGER NOT NULL REFERENCES faults(id),
+    timestamp    TEXT NOT NULL,
+    from_status  TEXT,                             -- NULL בפתיחת התקלה
+    to_status    TEXT NOT NULL
+                 CHECK (to_status IN ('suspect', 'open', 'in_progress', 'fixed_testing', 'closed')),
+    action       TEXT NOT NULL,                    -- create / confirm / false_alarm / start_work / mark_fixed / fix_verified / fix_failed
+    note         TEXT,
+    user_id      INTEGER REFERENCES users(id)      -- NULL כשהמערכת עשתה את המעבר
+);
+CREATE INDEX idx_fault_history_fault ON fault_status_history(fault_id, id);
 
 -- תיקון
 CREATE TABLE repairs (
     id          INTEGER PRIMARY KEY,
     fault_id    INTEGER NOT NULL REFERENCES faults(id),
-    ac_id       TEXT NOT NULL REFERENCES acs(id),
+    ac_id       TEXT REFERENCES acs(id),           -- ריק בתיקון של חיישן חדר
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
@@ -169,4 +208,12 @@ CREATE TABLE settings (
     key          TEXT PRIMARY KEY,
     value        TEXT NOT NULL,
     description  TEXT
+);
+
+-- חריג לשעת הסגירה ביום מיוחד (אישיו #22). בלי חריג: closing_time מההגדרות.
+-- שעה לפני שעת החיבור בבוקר היא אחרי חצות של אותו ערב: "00:30" ב-2026-12-18 = הלילה שבין 18.12 ל-19.12.
+CREATE TABLE closing_exceptions (
+    date          TEXT PRIMARY KEY,                -- "2026-12-18"
+    closing_time  TEXT NOT NULL,                   -- "23:30"
+    note          TEXT                             -- למשל "מסיבה"
 );

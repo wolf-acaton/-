@@ -33,3 +33,158 @@ body {
   justify-content: space-between;
   align-items: center;
 }
+
+.login {
+  max-width: 300px;
+  margin: 80px auto;
+  padding: 24px;
+  border: 1px solid #ccc;
+}
+
+.login label {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.login input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+}
+
+.login button {
+  width: 100%;
+  padding: 8px;
+}
+
+.error {
+  color: #b00020;
+}
+
+.checking {
+  padding: 24px;
+}
+
+.settings-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.settings-table th,
+.settings-table td {
+  border-bottom: 1px solid #ddd;
+  padding: 8px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.settings-table .param {
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* מספרים ושעות נכתבים משמאל לימין, כדי ש-"-1" לא יוצג כ-"1-" */
+.settings-table input[type="number"],
+.settings-table input[type="time"] {
+  direction: ltr;
+  width: 7em;
+}
+
+.settings-table input[type="date"] {
+  direction: ltr;
+}
+
+.settings-table .note {
+  color: #666;
+  font-size: 0.9em;
+}
+
+.saved {
+  color: #1b7f3b;
+}
+
+.add-fault {
+  max-width: 400px;
+  margin-top: 24px;
+}
+
+.add-fault label {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.add-fault select,
+.add-fault textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bell {
+  position: relative;
+  font-size: 1.4em;
+  text-decoration: none;
+}
+
+.bell-count {
+  position: absolute;
+  top: -6px;
+  left: -10px;
+  background: #b00020;
+  color: #fff;
+  border-radius: 10px;
+  padding: 0 6px;
+  font-size: 0.55em;
+}
+
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.popup {
+  background: #fff;
+  padding: 24px;
+  min-width: 320px;
+  max-width: 480px;
+  border-radius: 8px;
+}
+
+.popup-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.popup-buttons button {
+  padding: 8px 16px;
+}
+
+.countdown {
+  font-size: 1.1em;
+}
+
+.note {
+  color: #666;
+  font-size: 0.9em;
+}
+
+tr.unread td {
+  font-weight: bold;
+}

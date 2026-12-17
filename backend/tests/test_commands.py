@@ -1,0 +1,178 @@
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+import commands
+from commands import CommandError, send_command
+from db.database import connect
+from db.seed import seed
+
+ON_AMPS = 9.8
+OFF_AMPS = 0.05
+
+
+def reading(room_id, timestamp, a_amps, b_temp=27.0, room_temp=27.0, presence=True):
+    return {
+        "room_id": room_id,
+        "timestamp": timestamp,
+        "presence": presence,
+        "room_temp": room_temp,
+        "acs": [
+            {"ac_id": f"{room_id}-A", "temp_near_ac": 18.0 if a_amps > 1 else room_temp,
+             "current_amps": a_amps},
+            {"ac_id": f"{room_id}-B", "temp_near_ac": b_temp},
+        ],
+    }
+
+
+class TestCommands(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.old_db = os.environ.get("AKLIMA_DB")
+        os.environ["AKLIMA_DB"] = str(self.path)
+        self.sent = []
+        self.old_transmit = commands.transmit
+        self.urls = []
+        commands.transmit = lambda payload, url: self.urls.append(url) or self.sent.append(payload) or True
+        from main import app
+        self.client = TestClient(app)
+        self.send_reading("101", "2026-12-17T09:00:00", OFF_AMPS)
+
+    def tearDown(self):
+        commands.transmit = self.old_transmit
+        if self.old_db is None:
+            os.environ.pop("AKLIMA_DB", None)
+        else:
+            os.environ["AKLIMA_DB"] = self.old_db
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def send_reading(self, *args, **kwargs):
+        res = self.client.post("/api/sensors/readings", json=reading(*args, **kwargs))
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def command(self, ac_id, action, **kwargs):
+        with connect(self.path) as conn:
+            return send_command(conn, ac_id, action, "בדיקה", "auto", **kwargs)
+
+    def rows(self, sql, *params):
+        with connect(self.path) as conn:
+            return [dict(r) for r in conn.execute(sql, params)]
+
+    def status_of(self, command_id):
+        return self.rows("SELECT status, attempts FROM commands WHERE id = ?", command_id)[0]
+
+    def test_command_goes_to_the_hardware_and_the_log(self):
+        result = self.command("101-A", "on")
+        self.assertEqual(result["channel"], "ir")
+        self.assertEqual(self.sent, [{"ac_id": "101-A", "action": "on"}])
+        log = self.rows("SELECT action, source FROM decisions WHERE ac_id = '101-A'")
+        self.assertEqual(log, [{"action": "on", "source": "auto"}])
+
+    def test_successful_command_is_verified(self):
+        result = self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:05:00", ON_AMPS)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "verified", "attempts": 1})
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.rows("SELECT * FROM alerts"), [])
+
+    def test_failed_command_is_resent_then_alerts(self):
+        result = self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "pending", "attempts": 2})
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(self.rows("SELECT * FROM alerts"), [])
+
+        self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
+        self.assertEqual(self.status_of(result["command_id"])["status"], "failed")
+        alerts = self.rows("SELECT type, ac_id, recipient_role FROM alerts")
+        self.assertEqual(alerts, [{"type": "command_failed", "ac_id": "101-A", "recipient_role": "caretaker"}])
+        self.assertEqual(len(self.sent), 2)
+        ac = self.rows("SELECT is_on FROM acs WHERE id = '101-A'")[0]
+        self.assertEqual(ac["is_on"], 0)
+
+    def test_resend_that_works_is_verified_without_alert(self):
+        result = self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        self.send_reading("101", "2026-12-17T09:10:00", ON_AMPS)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "verified", "attempts": 2})
+        self.assertEqual(self.rows("SELECT * FROM alerts"), [])
+
+    def test_remote_change_is_logged_without_alert(self):
+        self.send_reading("101", "2026-12-17T09:05:00", ON_AMPS)
+        self.assertEqual(self.rows("SELECT * FROM decisions WHERE ac_id = '101-A'"), [])
+        res = self.send_reading("101", "2026-12-17T09:10:00", ON_AMPS)
+        self.assertEqual(res["remote_changes"], [["101-A", "on"]])
+        log = self.rows("SELECT action, source, reason FROM decisions WHERE ac_id = '101-A'")
+        self.assertEqual(log, [{"action": "on", "source": "remote", "reason": "שינוי בשלט בכיתה"}])
+        self.assertEqual(self.rows("SELECT * FROM alerts"), [])
+        self.assertEqual(self.sent, [])
+
+    def test_remote_off_after_command_is_not_a_failure(self):
+        result = self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:05:00", ON_AMPS)
+        self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
+        self.send_reading("101", "2026-12-17T09:15:00", OFF_AMPS)
+        self.assertEqual(self.status_of(result["command_id"])["status"], "verified")
+        last = self.rows("SELECT action, source FROM decisions WHERE ac_id = '101-A' ORDER BY id DESC")[0]
+        self.assertEqual(last, {"action": "off", "source": "remote"})
+        self.assertEqual(self.rows("SELECT * FROM alerts"), [])
+        self.assertEqual(len(self.sent), 1)
+
+    def test_relay_only_for_acs_with_a_relay(self):
+        result = self.command("101-A", "relay_off")
+        self.assertEqual(result["channel"], "relay")
+        self.assertEqual(self.sent[-1], {"ac_id": "101-A", "action": "off", "channel": "relay"})
+        with self.assertRaises(CommandError):
+            self.command("101-B", "relay_off")
+
+    def test_set_is_sent_without_verification(self):
+        result = self.command("101-A", "set", setpoint=24, mode="cool")
+        self.assertEqual(result["status"], "sent")
+        self.assertEqual(self.sent[-1], {"ac_id": "101-A", "action": "set", "setpoint": 24, "mode": "cool"})
+
+    def test_new_command_replaces_the_pending_one(self):
+        first = self.command("101-A", "on")
+        second = self.command("101-A", "off")
+        self.assertEqual(self.status_of(first["command_id"])["status"], "replaced")
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        self.assertEqual(self.status_of(second["command_id"])["status"], "verified")
+
+    def test_without_board_address_goes_to_the_simulator(self):
+        self.command("102-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+    def test_each_room_gets_its_own_board(self):
+        msg_101 = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg_101["command_url"] = "http://192.168.1.31:8100"
+        msg_102 = reading("102", "2026-12-17T09:05:00", OFF_AMPS)
+        msg_102["command_url"] = "http://192.168.1.32:8100/"
+        self.client.post("/api/sensors/readings", json=msg_101)
+        self.client.post("/api/sensors/readings", json=msg_102)
+        self.command("101-A", "on")
+        self.command("102-B", "on")
+        self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.32:8100"])
+
+    def test_resend_goes_to_the_same_board(self):
+        msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg["command_url"] = "http://192.168.1.31:8100"
+        self.client.post("/api/sensors/readings", json=msg)
+        self.command("101-A", "on")
+        self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
+        self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.31:8100"])
+
+    def test_bad_board_address_is_ignored(self):
+        msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+        msg["command_url"] = "file:///etc/passwd"
+        self.client.post("/api/sensors/readings", json=msg)
+        self.command("101-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+
+if __name__ == "__main__":
+    unittest.main()

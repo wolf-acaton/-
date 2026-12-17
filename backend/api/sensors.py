@@ -5,7 +5,9 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
+from commands import process_reading
 from db.database import connect
+from night_shutdown import run_night_shutdown
 from sensor_readings import ReadingError, controllers_status, save_message
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
@@ -19,6 +21,7 @@ class AcReading(BaseModel):
 
 class RoomMessage(BaseModel):
     controller_id: Optional[str] = None
+    command_url: Optional[str] = None
     room_id: str
     timestamp: str
     presence: Optional[bool] = None
@@ -31,9 +34,11 @@ def receive_readings(message: RoomMessage):
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
+            checks = process_reading(conn, message.room_id, message.timestamp)
+            night = run_night_shutdown(conn, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"saved": saved}
+    return {"saved": saved, **checks, "night_shutdown": night}
 
 
 @router.get("/status")

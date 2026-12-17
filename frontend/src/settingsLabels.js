@@ -1,0 +1,51 @@
+// שמות בעברית לערכים של הכללים (מסך הכללים, אישיו #14).
+// המפתחות כמו ב-backend/db/seed.py. ערך בלי שם מוצג במפתח שלו.
+
+export const PARAM_LABELS = {
+  outside_min: "בחוץ מ- (°)",
+  outside_max: "בחוץ עד (°)",
+  outside_below: "בחוץ מתחת ל- (°)",
+  minutes_before: "דקות לפני השיעור",
+  acs: "מספר מזגנים",
+  turn_on_in_lesson_above: "בשיעור מדליקים מעל (°)",
+  cool_setpoint: "טמפרטורת יעד בקירור (°)",
+  alert_after_min: "התראה אחרי (דקות)",
+  off_after_min: "כיבוי אחרי (דקות)",
+  grace_first_min: "לא פועל בדקות הראשונות של השיעור",
+  only_after_system_off: "רק אחרי כיבוי של המערכת",
+  short_break_max_min: "הפסקה קצרה עד (דקות)",
+  two_acs_from: "שני מזגנים מ- (°)",
+  two_acs_from_computer_room: "שני מזגנים בחדר מחשבים מ- (°)",
+  on_at: "הדלקה ב- (°)",
+  off_at: "כיבוי ב- (°)",
+  valid_min: "תוקף (דקות)",
+  setting: "השעה לפי",
+  reconnect_at: "חיבור מחדש בבוקר",
+  except_computer_rooms: "חוץ מחדרי מחשבים",
+  remote_on_off_after_empty_min: "כיבוי אחרי שהחדר התרוקן (דקות)",
+  do_not_turn_off: "לא מכבים",
+  use_last_version: "ממשיכים לפי הגרסה האחרונה",
+  from: "מתחיל ב-",
+  valid_until: "בתוקף עד",
+  no_temp_drop_min: "דקות פעולה בלי ירידה בטמפרטורה",
+  commands_without_response: "פקודות בלי תגובה",
+  sources_needed: "מקורות שצריכים להסכים",
+  every_work_hours: "כל (שעות עבודה)",
+  repairs_months: "תיקונים בתקופה של (חודשים)",
+  repairs_over_percent_of_new: "תיקונים מעל (% ממחיר מזגן חדש)",
+  age_over_years: "גיל מעל (שנים)",
+  new_ac_price: "מחיר מזגן חדש (₪)",
+  send_every_min: "שליחה כל (דקות)",
+  sensor_fault_after_min: "תקלת חיישן אחרי (דקות)",
+  check_on_next_run: "בדיקה בהפעלה הבאה",
+  suspect_hours: "חשד שלא טופל (שעות)",
+  open_days: "תקלה פתוחה בלי עדכון (ימים)",
+};
+
+// ערכים שמפנים למקום אחר (לקריאה בלבד)
+export const REFERENCE_LABELS = {
+  closing_time: "שעת הסגירה (בהגדרות)",
+  night_reconnect_time: "שעת החיבור בבוקר (בהגדרות)",
+  grade_day_end_time: "שעת הסיום של כל שנתון",
+  end_of_lesson: "סוף השיעור",
+};

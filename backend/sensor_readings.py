@@ -36,6 +36,10 @@ def save_message(conn, message):
         if ac.get("ac_id") not in room_acs:
             raise ReadingError(f"המזגן {ac.get('ac_id')} לא שייך לחדר {room_id}")
 
+    command_url = message.get("command_url")
+    if command_url and str(command_url).startswith(("http://", "https://")):
+        conn.execute("UPDATE rooms SET command_url = ? WHERE id = ?", (str(command_url).rstrip("/"), room_id))
+
     conn.execute(
         "INSERT INTO sensor_readings (timestamp, room_id, ac_id, presence, temperature, current_amps) "
         "VALUES (?, ?, NULL, ?, ?, NULL)",
@@ -56,6 +60,11 @@ def save_message(conn, message):
 def latest_time(conn):
     row = conn.execute("SELECT MAX(timestamp) t FROM sensor_readings").fetchone()
     return datetime.fromisoformat(row["t"]) if row["t"] else None
+
+
+def current_time(conn):
+    """השעה של המערכת: הקריאה האחרונה של החיישנים (השעון של הסימולטור), ואם אין – השעה במחשב."""
+    return latest_time(conn) or datetime.now()
 
 
 def controllers_status(conn, room_ids, now=None):

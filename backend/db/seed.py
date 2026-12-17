@@ -76,8 +76,8 @@ RULES = [
     ("BR-11", "תוקף פקודה מהלוח", "A",
      {"valid_min": 60}, 1, None),
     ("BR-12", "כיבוי לילה", "A",
-     {"setting": "closing_time", "reconnect_at": "06:00", "except_computer_rooms": True}, 1,
-     "שעת הסגירה נמצאת בהגדרות"),
+     {"setting": "closing_time", "reconnect_at": "night_reconnect_time", "except_computer_rooms": True}, 1,
+     "שעת הסגירה ושעת החיבור בבוקר נמצאות בהגדרות"),
     ("BR-13", "מזגן שהודלק בשלט בחדר ריק בלי שיעור", "A",
      {"off_after_min": 15}, 1, None),
     ("BR-17", "שינוי בשלט", "A",
@@ -110,6 +110,7 @@ SETTINGS = [
     ("night_reconnect_time", "06:00", "חיבור הקונטקטורים מחדש בבוקר"),
     ("kwh_price", "0.64", "מחיר קוט\"ש בש\"ח (ערך דמה, לעדכן)"),
     ("monitoring_only", "0", "מצב \"מעקב בלבד\": 1 = פעיל"),
+    ("evening_ends", "07:00", "סוף הערב בבוקר: עד השעה הזאת התראות נשמרות ל\"התראות הערב\" (BR-20a)"),
 ]
 
 

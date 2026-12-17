@@ -1,0 +1,56 @@
+.ac-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.ac-card {
+  padding: 12px;
+  border: 2px solid #ccc;
+}
+
+.ac-card h3 {
+  margin: 0 0 8px;
+}
+
+.ac-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ac-buttons button {
+  padding: 8px 16px;
+  font: inherit;
+}
+
+.lessons {
+  padding: 0;
+  list-style: none;
+}
+
+.lessons li {
+  margin-bottom: 4px;
+}
+
+.lesson-cancelled {
+  color: #666;
+}
+
+.lesson-cancelled span {
+  text-decoration: line-through;
+}
+
+.journal {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.journal th,
+.journal td {
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+  text-align: start;
+  vertical-align: top;
+}
