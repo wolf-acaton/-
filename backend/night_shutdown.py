@@ -1,7 +1,8 @@
 """כיבוי לילה (אישיו #22, FR-08, BR-12).
 
 רץ בכל קריאת חיישנים, לפי הזמן שלה (כמו בדיקת הפקודות של #17):
-1. בשעת הסגירה: פקודת כיבוי לכל המזגנים, גם בחדרי המחשבים.
+1. בשעת הסגירה: פקודת כיבוי לכל המזגנים, גם בחדרי המחשבים. חוץ ממזגן ש-BR-10 הדליק (אישיו #39):
+   הוא נשאר דולק, ו-BR-10 יכבה אותו כשהחדר יתקרר.
 2. מזגן שהכיבוי שלו אומת בחיישנים: ניתוק הקונטקטור, חוץ מחדרי המחשבים (כדי ש-BR-10 יוכל להדליק בלילה).
    כיבוי שנכשל: לא מנתקים, ההתראה של #17 מספיקה.
    כיבוי שלא אומת כי אין נתוני חיישן: לא מנתקים, ואחרי sensor_fault_after_min (BR-18b) התראה לאב הבית.
@@ -18,6 +19,7 @@ from datetime import datetime, time, timedelta
 from alerts import CARETAKER, create_alert
 from api.settings import closing_time_for, read_rule, read_setting
 from commands import send_command, sensor_states
+from computer_room_protection import acs_kept_on
 
 RULE = "BR-12"
 NO_DATA_ALERT = "night_off_unverified"
@@ -65,8 +67,9 @@ def _turn_all_off(conn, night_start):
     ).fetchone()
     if done:
         return []
+    kept_on = acs_kept_on(conn)  # BR-10 מגן על חדר מחשבים חם
     acs = conn.execute("SELECT id FROM acs ORDER BY id").fetchall()
-    return [_send(conn, ac["id"], "off", "כיבוי לילה: שעת הסגירה") for ac in acs]
+    return [_send(conn, ac["id"], "off", "כיבוי לילה: שעת הסגירה") for ac in acs if ac["id"] not in kept_on]
 
 
 def _night_off_commands(conn, night_start, status):
