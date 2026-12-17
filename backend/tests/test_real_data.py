@@ -58,7 +58,7 @@ class TestSurveyFile(unittest.TestCase):
         self.assertEqual(len(acs), 168)
         self.assertEqual(len(rooms), 93)
         self.assertEqual(len({a["tag"] for a in acs}), 168)
-        self.assertEqual({r["id"] for r in rooms if r["is_computer"]}, {"412", "415", "4C03"})
+        self.assertEqual({r["id"] for r in rooms if r["is_computer"]}, {"104", "412", "415", "4C03"})
 
 
 class TestSeedReal(unittest.TestCase):

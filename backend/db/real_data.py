@@ -28,8 +28,8 @@ FLOORS = {"א": 1, "ב": 2, "ג": 3, "ד": 4, "ה": 5}
 
 # A note that means someone still has to go and check
 CHECK_WORDS = ("לבדוק", "לוודא", "לא ברור", "נעול", "לא נבדק")
-# A room that is used by the computers (and is protected from heat, BR-10)
-COMPUTER_WORDS = ("מחשבים",)
+# A room that is used by the computers or servers (and is protected from heat, BR-10)
+COMPUTER_WORDS = ("מחשבים", "שרתים")
 # A room that is not a classroom of a grade (no lessons, no secretary)
 # (checked in the notes and in the room name)
 NOT_CLASSROOM_WORDS = ("מנהל", "ציוד", "שרתים", "השתלמויות", "ספרייה", "עיון", "מורה", "מורות", "הרב",
