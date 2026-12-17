@@ -1,0 +1,44 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from auth.current_user import get_current_user
+from auth.permissions import visible_rooms_sql
+from db.database import connect
+from sensor_readings import ReadingError, controllers_status, save_message
+
+router = APIRouter(prefix="/api/sensors", tags=["sensors"])
+
+
+class AcReading(BaseModel):
+    ac_id: str
+    temp_near_ac: Optional[float] = None
+    current_amps: Optional[float] = None
+
+
+class RoomMessage(BaseModel):
+    controller_id: Optional[str] = None
+    room_id: str
+    timestamp: str
+    presence: Optional[bool] = None
+    room_temp: Optional[float] = None
+    acs: list[AcReading] = []
+
+
+@router.post("/readings")
+def receive_readings(message: RoomMessage):
+    try:
+        with connect() as conn:
+            saved = save_message(conn, message.model_dump())
+    except ReadingError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"saved": saved}
+
+
+@router.get("/status")
+def sensors_status(user=Depends(get_current_user)):
+    sql, params = visible_rooms_sql(user)
+    with connect() as conn:
+        room_ids = [r["id"] for r in conn.execute(sql, params)]
+        return controllers_status(conn, room_ids)

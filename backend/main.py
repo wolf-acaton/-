@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api import auth, decisions, rooms
+from api import auth, decisions, rooms, sensors
 
 app = FastAPI(title="Aklima API")
 
@@ -15,6 +15,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(rooms.router)
 app.include_router(decisions.router)
+app.include_router(sensors.router)
 
 
 @app.get("/api/health")
