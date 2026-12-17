@@ -54,7 +54,7 @@ def _check_number(value, label, positive=False):
         raise SettingsError(f"{label}: צריך מספר")
     if positive and value <= 0:
         raise SettingsError(f"{label}: צריך מספר גדול מאפס")
-    if value < 0:
+    elif value < 0:
         raise SettingsError(f"{label}: המספר לא יכול להיות שלילי")
 
 
@@ -67,11 +67,6 @@ def _check_object(data):
     if not isinstance(data, dict):
         raise SettingsError("הבקשה צריכה להיות אובייקט JSON")
     return data
-
-
-def _find(conn, table, column, value):
-    """שורה אחת לפי המפתח שלה, או None. table ו-column הם תמיד קבועים מהקוד הזה."""
-    return conn.execute(f"SELECT * FROM {table} WHERE {column} = ?", (value,)).fetchone()
 
 
 # ---------- כללים ----------
@@ -105,13 +100,12 @@ def _check_param(code, key, old, new):
         _check_time(new, label)
 
 
-def _updated_params(rule, new_params):
+def _updated_params(code, params, new_params):
     """הפרמטרים של הכלל אחרי השינוי. מותר לשנות רק פרמטרים שכבר קיימים בכלל."""
-    params = json.loads(rule["params"])
     for key, value in _check_object(new_params).items():
         if key not in params:
-            raise SettingsError(f"לכלל {rule['code']} אין ערך בשם {key}")
-        _check_param(rule["code"], key, params[key], value)
+            raise SettingsError(f"לכלל {code} אין ערך בשם {key}")
+        _check_param(code, key, params[key], value)
         params[key] = value
     return params
 
@@ -126,18 +120,21 @@ def _updated_active(rule, is_active):
 def update_rule(conn, code, changes):
     """משנה ערכים ו/או הפעלה של כלל. אם משהו לא תקין, שום דבר לא נשמר."""
     changes = _check_object(changes)
-    rule = _find(conn, "rules", "code", code)
+    rule = conn.execute("SELECT * FROM rules WHERE code = ?", (code,)).fetchone()
     if rule is None:
         return None
     if not changes:
         raise SettingsError("לא נשלח שום שינוי")
     if set(changes) - {"params", "is_active"}:
         raise SettingsError("אפשר לשנות רק params ו-is_active")
-    params = _updated_params(rule, changes["params"]) if "params" in changes else json.loads(rule["params"])
-    is_active = _updated_active(rule, changes["is_active"]) if "is_active" in changes else bool(rule["is_active"])
-    conn.execute("UPDATE rules SET params = ?, is_active = ? WHERE code = ?",
-                 (json.dumps(params, ensure_ascii=False), int(is_active), code))
-    return _find(conn, "rules", "code", code)
+    params, is_active = json.loads(rule["params"]), bool(rule["is_active"])
+    if "params" in changes:
+        params = _updated_params(code, params, changes["params"])
+    if "is_active" in changes:
+        is_active = _updated_active(rule, changes["is_active"])
+    params_json = json.dumps(params, ensure_ascii=False)
+    conn.execute("UPDATE rules SET params = ?, is_active = ? WHERE code = ?", (params_json, int(is_active), code))
+    return {**dict(rule), "params": params_json, "is_active": is_active}
 
 
 # ---------- הגדרות ושנתונים ----------
@@ -176,22 +173,23 @@ def grade_out(row):
 
 
 def update_setting(conn, key, data):
-    row = _find(conn, "settings", "key", key)
+    row = conn.execute("SELECT * FROM settings WHERE key = ?", (key,)).fetchone()
     if row is None or key not in SETTING_KINDS:
         return None
     value = _check_object(data).get("value")
     text = _setting_to_db(SETTING_KINDS[key], value, row["description"])
     conn.execute("UPDATE settings SET value = ? WHERE key = ?", (text, key))
-    return _find(conn, "settings", "key", key)
+    return {**dict(row), "value": text}
 
 
 def update_grade_end_time(conn, grade_id, data):
-    if _find(conn, "grades", "id", grade_id) is None:
+    grade = conn.execute("SELECT * FROM grades WHERE id = ?", (grade_id,)).fetchone()
+    if grade is None:
         return None
     day_end_time = _check_object(data).get("day_end_time")
     _check_time(day_end_time, "שעת סיום הלימודים")
     conn.execute("UPDATE grades SET day_end_time = ? WHERE id = ?", (day_end_time, grade_id))
-    return _find(conn, "grades", "id", grade_id)
+    return {**dict(grade), "day_end_time": day_end_time}
 
 
 # ---------- כתובות ----------

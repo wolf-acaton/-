@@ -22,6 +22,7 @@ class TestSettings(unittest.TestCase):
         os.environ["AKLIMA_DB"] = str(self.path)
         from main import app
         self.client = TestClient(app)
+        self.logged_in = {}
 
     def tearDown(self):
         if self.old_db is None:
@@ -31,8 +32,11 @@ class TestSettings(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def login(self, username):
-        res = self.client.post("/api/login", json={"username": username, "password": "1234"})
-        return {"Authorization": f"Bearer {res.json()['token']}"}
+        """מתחברת פעם אחת לכל משתמשת בבדיקה (ההתחברות איטית בגלל בדיקת הסיסמה)."""
+        if username not in self.logged_in:
+            res = self.client.post("/api/login", json={"username": username, "password": "1234"})
+            self.logged_in[username] = {"Authorization": f"Bearer {res.json()['token']}"}
+        return self.logged_in[username]
 
     def patch_rule(self, code, body, username="caretaker"):
         return self.client.patch(f"/api/rules/{code}", json=body, headers=self.login(username))
@@ -44,18 +48,19 @@ class TestSettings(unittest.TestCase):
         return self.client.put(f"/api/grades/{grade_id}/day-end-time", json={"day_end_time": value},
                                headers=self.login(username))
 
-    def rule_in_db(self, code):
+    def db_row(self, sql, key):
         with connect(self.path) as conn:
-            row = conn.execute("SELECT params, is_active FROM rules WHERE code = ?", (code,)).fetchone()
+            return conn.execute(sql, (key,)).fetchone()
+
+    def rule_in_db(self, code):
+        row = self.db_row("SELECT params, is_active FROM rules WHERE code = ?", code)
         return json.loads(row["params"]), bool(row["is_active"])
 
     def setting_in_db(self, key):
-        with connect(self.path) as conn:
-            return conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()["value"]
+        return self.db_row("SELECT value FROM settings WHERE key = ?", key)["value"]
 
     def end_time_in_db(self, grade_id):
-        with connect(self.path) as conn:
-            return conn.execute("SELECT day_end_time FROM grades WHERE id = ?", (grade_id,)).fetchone()[0]
+        return self.db_row("SELECT day_end_time FROM grades WHERE id = ?", grade_id)["day_end_time"]
 
     def assert_rejected(self, res, status=400):
         self.assertEqual(res.status_code, status, res.text)
@@ -92,11 +97,14 @@ class TestSettings(unittest.TestCase):
 
     def test_only_caretaker_can_change(self):
         for username in VIEWERS:
-            self.assertEqual(self.patch_rule("BR-02", {"params": {"minutes_before": 20}}, username).status_code,
-                             403, username)
-            self.assertEqual(self.patch_rule("BR-02", {"is_active": False}, username).status_code, 403, username)
-            self.assertEqual(self.put_setting("closing_time", "21:00", username).status_code, 403, username)
-            self.assertEqual(self.put_end_time(1, "14:00", username).status_code, 403, username)
+            responses = (
+                self.patch_rule("BR-02", {"params": {"minutes_before": 20}}, username),
+                self.patch_rule("BR-02", {"is_active": False}, username),
+                self.put_setting("closing_time", "21:00", username),
+                self.put_end_time(1, "14:00", username),
+            )
+            for res in responses:
+                self.assert_rejected(res, 403)
         self.assertEqual(self.rule_in_db("BR-02"), ({"outside_min": 26, "outside_max": 30,
                                                      "minutes_before": 10, "acs": 1}, True))
         self.assertEqual(self.setting_in_db("closing_time"), "22:00")
@@ -107,10 +115,13 @@ class TestSettings(unittest.TestCase):
         self.assert_rejected(res, 403)
 
     def test_changing_needs_login(self):
-        self.assertEqual(self.client.patch("/api/rules/BR-02", json={"is_active": False}).status_code, 401)
-        self.assertEqual(self.client.put("/api/settings/closing_time", json={"value": "21:00"}).status_code, 401)
-        self.assertEqual(self.client.put("/api/grades/1/day-end-time",
-                                         json={"day_end_time": "14:00"}).status_code, 401)
+        responses = (
+            self.client.patch("/api/rules/BR-02", json={"is_active": False}),
+            self.client.put("/api/settings/closing_time", json={"value": "21:00"}),
+            self.client.put("/api/grades/1/day-end-time", json={"day_end_time": "14:00"}),
+        )
+        for res in responses:
+            self.assert_rejected(res, 401)
 
     # ---------- שינוי שנשמר (תנאי הסיום של האישיו) ----------
 
