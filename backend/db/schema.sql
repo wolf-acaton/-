@@ -97,6 +97,22 @@ CREATE TABLE decisions (
 );
 CREATE INDEX idx_decisions_ac_time ON decisions(ac_id, timestamp);
 
+CREATE TABLE commands (
+    id           INTEGER PRIMARY KEY,
+    ac_id        TEXT NOT NULL REFERENCES acs(id),
+    action       TEXT NOT NULL CHECK (action IN ('on', 'off', 'set', 'relay_on', 'relay_off')),
+    channel      TEXT NOT NULL CHECK (channel IN ('ir', 'relay')),
+    setpoint     REAL,
+    mode         TEXT CHECK (mode IN ('cool', 'heat')),
+    decision_id  INTEGER REFERENCES decisions(id),
+    sent_at      TEXT NOT NULL,
+    attempts     INTEGER NOT NULL DEFAULT 1,
+    status       TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'verified', 'failed', 'sent', 'replaced')),
+    checked_at   TEXT
+);
+CREATE INDEX idx_commands_ac_status ON commands(ac_id, status);
+
 -- התראה (נשמרת 30 יום)
 CREATE TABLE alerts (
     id                 INTEGER PRIMARY KEY,
