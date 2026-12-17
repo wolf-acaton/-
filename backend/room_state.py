@@ -43,6 +43,24 @@ def running_by_sensors(current_amps, temp_near_ac, room_temp):
     return None
 
 
+def power_connected(conn, ac, by_sensors, reading_time):
+    """האם החשמל של המזגן מחובר, לפי פקודת הממסר האחרונה (אישיו #24).
+
+    None: למזגן אין ממסר. ניתוק ידני בלוח החשמל לא ידוע לשרת.
+    """
+    if not ac["can_remote_power"]:
+        return None
+    last = conn.execute(
+        "SELECT action, sent_at FROM commands WHERE ac_id = ? AND channel = 'relay' "
+        "AND status NOT IN ('failed', 'cancelled') ORDER BY id DESC LIMIT 1",
+        (ac["id"],),
+    ).fetchone()
+    if last is None or last["action"] != "relay_off":
+        return True
+    # קריאה שהגיעה אחרי הניתוק ומראה שהמזגן עובד: הוא בעצם מחובר
+    return bool(by_sensors) and reading_time > last["sent_at"]
+
+
 def room_state(conn, room, now=None):
     """room: שורה מהטבלה rooms. מחזירה dict עם כל המצב של החדר."""
     if now is None:
@@ -76,6 +94,7 @@ def room_state(conn, room, now=None):
             "temp_near_ac": temp_near,
             "current_amps": amps,
             "can_remote_power": bool(ac["can_remote_power"]),
+            "power_connected": power_connected(conn, ac, by_sensors, r["timestamp"] if r else None),
         })
 
     return {
