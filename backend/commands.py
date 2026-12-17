@@ -7,7 +7,7 @@ from datetime import datetime
 from alerts import CARETAKER, create_alert
 from decision_log import record_decision
 from room_state import running_by_sensors
-from sensor_readings import latest_time
+from sensor_readings import current_time
 
 DEFAULT_HARDWARE_URL = "http://localhost:8100"
 MAX_ATTEMPTS = 2
@@ -65,9 +65,7 @@ def is_night_shutoff(action, rule_code):
 
 
 def _now(conn):
-    latest = latest_time(conn)
-    moment = latest or datetime.now()
-    return moment.isoformat(timespec="seconds")
+    return current_time(conn).isoformat(timespec="seconds")
 
 
 def _payload(command):
@@ -125,7 +123,7 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
             "monitoring_only": False, "decision_id": decision_id}
 
 
-def _sensor_states(conn, ac_id, limit):
+def sensor_states(conn, ac_id, limit):
     rows = conn.execute(
         "SELECT a.timestamp, a.temperature, a.current_amps, r.temperature AS room_temp "
         "FROM sensor_readings a "
@@ -181,7 +179,7 @@ def verify_commands(conn, room_id, timestamp):
     monitoring = monitoring_only(conn) if pending else False
     results = []
     for command in pending:
-        states = _sensor_states(conn, command["ac_id"], 1)
+        states = sensor_states(conn, command["ac_id"], 1)
         if not states or states[0][0] != timestamp or states[0][1] is None:
             continue
         if states[0][1] == EXPECTED_RUNNING[command["action"]]:
@@ -211,7 +209,7 @@ def detect_remote_changes(conn, room_id, timestamp):
         ).fetchone()
         if busy:
             continue
-        states = _sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
+        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
         if len(states) < REMOTE_READINGS_NEEDED or states[0][0] != timestamp:
             continue
         values = {running for _, running in states}

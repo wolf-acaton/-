@@ -93,6 +93,10 @@ body {
   width: 7em;
 }
 
+.settings-table input[type="date"] {
+  direction: ltr;
+}
+
 .settings-table .note {
   color: #666;
   font-size: 0.9em;
