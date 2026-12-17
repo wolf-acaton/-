@@ -46,10 +46,10 @@ class TestEmptyRoom(unittest.TestCase):
             self.a_on = a_on
         amps = ON_AMPS if self.a_on else OFF_AMPS
         res = self.client.post("/api/sensors/readings", json={
-            "room_id": ROOM, "timestamp": f"{DAY}T{hhmm}:00", "presence": presence, "room_temp": 26.0,
+            "room_id": ROOM, "timestamp": f"{DAY}T{hhmm}:00", "presence": presence, "room_temp": 23.0,
             "acs": [
-                {"ac_id": f"{ROOM}-A", "temp_near_ac": 18.0 if self.a_on else 26.0, "current_amps": amps},
-                {"ac_id": f"{ROOM}-B", "temp_near_ac": 26.0},
+                {"ac_id": f"{ROOM}-A", "temp_near_ac": 16.0 if self.a_on else 23.0, "current_amps": amps},
+                {"ac_id": f"{ROOM}-B", "temp_near_ac": 23.0},
             ],
         })
         self.assertEqual(res.status_code, 200, res.text)

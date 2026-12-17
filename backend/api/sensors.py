@@ -10,6 +10,7 @@ from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
 from db.database import connect
 from night_shutdown import run_night_shutdown
+from precooling import run_precooling
 from sensor_readings import ReadingError, controllers_status, save_message
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
@@ -40,10 +41,11 @@ def receive_readings(message: RoomMessage):
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
+            precooling = run_precooling(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
-            "empty_room": empty_room}
+            "empty_room": empty_room, "precooling": precooling}
 
 
 @router.get("/status")
