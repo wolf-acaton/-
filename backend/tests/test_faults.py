@@ -2,12 +2,14 @@
     python -m unittest tests.test_faults -v
 """
 
+import json
 import os
 import shutil
 import sqlite3
 import tempfile
 import typing
 import unittest
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -363,6 +365,104 @@ class TestFaultsApi(FaultsTestBase):
 
     def test_api_actions_match_the_module(self):
         self.assertEqual(typing.get_args(ActionName), USER_ACTIONS)
+
+
+class TestRepairs(FaultsTestBase):
+    def setUp(self):
+        super().setUp()
+        self.headers = self.login("caretaker")
+        self.fault = self.suspect("205-A")
+        self.act(self.fault, "confirm", self.user("caretaker"))
+
+    def repair(self, fault_id=None, headers=None, **body):
+        return self.client.post(f"/api/faults/{fault_id or self.fault}/repairs",
+                                json={"work_done": "הוחלף מדחס", **body}, headers=headers or self.headers)
+
+    def repairs(self):
+        with connect(self.path) as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM repairs")]
+
+    def test_repair_is_saved_and_fault_moves_to_testing(self):
+        res = self.repair(cost=450.5, technician=" משה ", date="2026-01-05")
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["status"], "fixed_testing")
+        self.assertFalse(res.json()["can_repair"])
+        self.assertEqual(res.json()["history"][-1]["note"], "הוחלף מדחס")
+        self.assertEqual(self.repairs(), [{
+            "id": 1, "fault_id": self.fault, "ac_id": "205-A", "work_done": "הוחלף מדחס", "cost": 450.5,
+            "technician": "משה", "date": "2026-01-05"}])
+
+    def test_only_work_done_is_required(self):
+        self.assertEqual(self.repair().status_code, 200)
+        saved = self.repairs()[0]
+        self.assertEqual((saved["cost"], saved["technician"], saved["date"]),
+                         (None, None, date.today().isoformat()))
+
+    def test_sensor_repair_has_no_ac(self):
+        with connect(self.path) as conn:
+            fault_id = create_fault(conn, kind="sensor", source="auto", room_id="101", sensor="presence",
+                                    description="לא הגיע נתון", status="open")["id"]
+        self.assertEqual(self.repair(fault_id).status_code, 200)
+        self.assertIsNone(self.repairs()[0]["ac_id"])
+
+    def test_bad_repairs_change_nothing(self):
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        for body in ({"work_done": "  "}, {"work_done": "x" * 501}, {"cost": -1}, {"date": tomorrow},
+                     {"technician": "x" * 101}):
+            self.assertEqual(self.repair(**body).status_code, 400, body)
+        for body in ({"date": "אתמול"}, {"cost": "יקר"}, {"extra": 1}):
+            self.assertEqual(self.repair(**body).status_code, 422, body)
+        self.assertEqual(self.repair(999999).status_code, 404)
+        self.assertEqual(self.repairs(), [])
+        self.assertEqual(self.fault_row(self.fault)["status"], "open")
+
+    def test_suspect_cannot_be_repaired_before_it_is_confirmed(self):
+        suspect = self.suspect("101-A")
+        self.assertEqual(self.repair(suspect).status_code, 409)
+        self.assertEqual(self.repairs(), [])
+
+    def test_only_caretaker_records_a_repair(self):
+        for username in ("secretary_h", "management"):
+            self.assertEqual(self.repair(headers=self.login(username)).status_code, 403, username)
+        self.assertEqual(self.repairs(), [])
+
+
+class TestOverdue(FaultsTestBase):
+    def ago(self, **delta):
+        return (datetime.now() - timedelta(**delta)).isoformat(timespec="seconds")
+
+    def faults(self):
+        return self.client.get("/api/faults", headers=self.login("caretaker")).json()
+
+    def set_rule(self, active=True, **params):
+        with connect(self.path) as conn:
+            old = json.loads(conn.execute("SELECT params FROM rules WHERE code = 'BR-20b'").fetchone()["params"])
+            conn.execute("UPDATE rules SET params = ?, is_active = ? WHERE code = 'BR-20b'",
+                         (json.dumps({**old, **params}), 1 if active else 0))
+
+    def test_untreated_faults_are_marked_and_come_first(self):
+        fresh = self.suspect("101-A", timestamp=self.ago(hours=23))
+        old_suspect = self.suspect("102-A", timestamp=self.ago(hours=25))
+        fresh_open = self.suspect("103-A", status="open", timestamp=self.ago(days=2))
+        old_open = self.suspect("104-A", status="open", timestamp=self.ago(days=4))
+        faults = self.faults()
+        self.assertEqual([f["id"] for f in faults], [old_suspect, old_open, fresh, fresh_open])
+        self.assertEqual([f["overdue"] for f in faults], [True, True, False, False])
+
+    def test_treating_a_fault_removes_the_mark(self):
+        fault = self.suspect(timestamp=self.ago(days=10))
+        self.assertTrue(self.faults()[0]["overdue"])
+        self.assertFalse(self.act(fault, "confirm", self.user("caretaker"))["overdue"])
+
+    def test_times_come_from_the_rule(self):
+        self.suspect(timestamp=self.ago(hours=3))
+        self.assertFalse(self.faults()[0]["overdue"])
+        self.set_rule(suspect_hours=2)
+        self.assertTrue(self.faults()[0]["overdue"])
+        self.set_rule(suspect_hours=10 ** 15)
+        self.assertFalse(self.faults()[0]["overdue"])
+        self.set_rule(active=False, suspect_hours=2)
+        self.assertFalse(self.faults()[0]["overdue"])
 
 
 class TestAddFaultApi(FaultsTestBase):
