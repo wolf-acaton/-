@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth.current_user import get_current_user
@@ -21,6 +23,16 @@ def _visible_rooms(conn, user, floor=None):
     return rooms
 
 
+def _room_for_user(conn, user, room_id):
+    """החדר, אחרי בדיקה שהוא קיים ושמותר לראות אותו."""
+    room = conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
+    if room is None:
+        raise HTTPException(status_code=404, detail="החדר לא נמצא")
+    if not can_see_room(user, room):
+        raise HTTPException(status_code=403, detail="אין הרשאה לחדר הזה")
+    return room
+
+
 @router.get("/rooms")
 def list_rooms(floor: int | None = None, user=Depends(get_current_user)):
     """כל החדרים שמותר לראות, עם מצב המזגנים, נוכחות וטמפרטורה. ?floor=1 לקומה אחת."""
@@ -33,13 +45,22 @@ def list_rooms(floor: int | None = None, user=Depends(get_current_user)):
 @router.get("/rooms/{room_id}")
 def get_room(room_id: str, user=Depends(get_current_user)):
     with connect() as conn:
-        room = conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
-        if room is None:
-            raise HTTPException(status_code=404, detail="החדר לא נמצא")
-        if not can_see_room(user, room):
-            raise HTTPException(status_code=403, detail="אין הרשאה לחדר הזה")
+        room = _room_for_user(conn, user, room_id)
         state = room_state(conn, room)
     return room_out(user, room, state)
+
+
+@router.get("/rooms/{room_id}/lessons")
+def room_lessons(room_id: str, user=Depends(get_current_user)):
+    """שיעורי היום בחדר, לפי שעה. כולל שיעורים שבוטלו."""
+    with connect() as conn:
+        _room_for_user(conn, user, room_id)
+        rows = conn.execute(
+            "SELECT id, start_time, end_time, subject, is_cancelled FROM lessons "
+            "WHERE room_id = ? AND date = ? ORDER BY start_time, id",
+            (room_id, date.today().isoformat()),
+        ).fetchall()
+    return [{**dict(r), "is_cancelled": bool(r["is_cancelled"])} for r in rows]
 
 
 @router.get("/floors")
