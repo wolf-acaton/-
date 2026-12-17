@@ -27,6 +27,12 @@
 //   -> 200 {"ac_id": "101-A", "sent": true, "channel": "ir"}
 // IR is one-way, so "sent" does not mean "obeyed". VERIFY_DELAY_SEC after a command the
 // controller sends a reading, and the server checks the temperature next to the AC (spec 6.6).
+//
+// Issue #11 - relay on the contactor + current measurement (relay_control.cpp).
+//   POST /command {"ac_id": "101-A", "action": "off", "channel": "relay"}   -> AC disconnected
+//   POST /command {"ac_id": "101-A", "action": "on",  "channel": "relay"}   -> power back
+// Every AC with a current sensor gets "current_amps" in the reading: the average current since
+// the last reading, the same field and meaning as in the simulator.
 
 #include <Arduino.h>
 #include <cmath>
@@ -40,6 +46,7 @@
 #include <ArduinoJson.h>
 
 #include "ir_control.h"
+#include "relay_control.h"
 
 #if __has_include("config.h")
 #include "config.h"
@@ -210,6 +217,8 @@ static String buildMessage() {
     item["ac_id"] = AC_LIST[i].acId;
     float t = readTemp(AC_LIST[i].address);
     if (!std::isnan(t)) item["temp_near_ac"] = t;
+    float amps = currentTakeAverage(AC_LIST[i].acId);  // NAN: no sensor here, or it is broken
+    if (!std::isnan(amps)) item["current_amps"] = amps;
   }
 
   String body;
@@ -284,7 +293,19 @@ static void handleCommand() {
   String mode = body["mode"] | "";
   float setpoint = body["setpoint"].is<float>() ? body["setpoint"].as<float>() : NAN;
 
-  if (channel == "relay") return replyError(400, acId + " has no relay on this controller yet (issue #11)");
+  if (channel == "relay") {
+    if (action != "on" && action != "off") return replyError(400, "relay action must be on or off");
+    RelayResult r = relaySet(acId, action == "on");
+    if (!r.ok) return replyError(400, r.error);
+    // The current changes at once, so report soon: the server sees right away that it worked.
+    verifyAt = millis() + RELAY_VERIFY_DELAY_SEC * 1000UL;
+    if (verifyAt == 0) verifyAt = 1;
+    JsonDocument doc;
+    doc["ac_id"] = acId;
+    doc["sent"] = true;
+    doc["channel"] = "relay";
+    return reply(200, doc);
+  }
   if (channel != "ir") return replyError(400, "channel must be ir or relay");
   if (!irHasAc(acId)) return replyError(400, "Unknown AC " + acId);
 
@@ -308,7 +329,8 @@ static void handleState() {
   body += ",\"radar\":" + String(radarAlive() ? "true" : "false");
   body += ",\"presence\":" + String(reportedPresence ? "true" : "false");
   body += ",\"server_ok\":" + String(serverOk ? "true" : "false");
-  body += ",\"acs\":" + irStateJson() + "}";
+  body += ",\"acs\":" + irStateJson();
+  body += ",\"power\":" + relayStateJson() + "}";
   commandServer.send(200, "application/json", body);
 }
 
@@ -344,13 +366,37 @@ static void handleSerial() {
     if (!r.ok) Serial.printf("[ir] %s\n", r.error.c_str());
     else verifyAt = millis() + VERIFY_DELAY_SEC * 1000UL;
   }
+  else if (cmd.startsWith("relay ")) {
+    // relay <ac id> on | off      e.g.  relay 101-A off
+    String rest = cmd.substring(6);
+    rest.trim();
+    int a = rest.indexOf(' ');
+    String acId = a > 0 ? rest.substring(0, a) : rest;
+    String what = a > 0 ? rest.substring(a + 1) : "";
+    what.trim();
+    if (what != "on" && what != "off") Serial.println("[relay] use: relay <ac> on|off");
+    else {
+      RelayResult r = relaySet(acId, what == "on");
+      if (!r.ok) Serial.printf("[relay] %s\n", r.error.c_str());
+      else verifyAt = millis() + RELAY_VERIFY_DELAY_SEC * 1000UL;
+    }
+  }
+  else if (cmd == "current") {
+    for (size_t i = 0; i < AC_COUNT; i++)
+      if (currentHasAc(AC_LIST[i].acId)) {
+        float a = currentNow(AC_LIST[i].acId);
+        if (std::isnan(a)) Serial.printf("[current] %s: sensor not answering - check wiring\n", AC_LIST[i].acId);
+        else Serial.printf("[current] %s: %.2f A\n", AC_LIST[i].acId, a);
+      }
+  }
+  else if (cmd == "calibrate") currentCalibrate();
   else if (cmd == "send") sendPending = true;
   else if (cmd == "status") {
     Serial.printf("[status] room %s | WiFi %s | server %s | radar %s | presence %s\n", ROOM_ID,
                   WiFi.status() == WL_CONNECTED ? "ok" : "down", serverOk ? "ok" : "not answering",
                   radarAlive() ? "ok" : "NOT CONNECTED", reportedPresence ? "occupied" : "empty");
   } else if (cmd.length()) {
-    Serial.println("commands: scan | send | status | learn | ir <ac> on|off|set <temp>");
+    Serial.println("commands: scan | send | status | learn | ir <ac> on|off|set <temp> | relay <ac> on|off | current | calibrate");
   }
 }
 
@@ -370,6 +416,7 @@ void setup() {
   Serial.printf("[radar] LD2410 %s\n", radarStarted ? "connected" : "NOT FOUND - check wiring (README.md)");
 
   irSetup();
+  relaySetup();
   connectWifi();
   startCommandServer();
 }
@@ -377,6 +424,7 @@ void setup() {
 void loop() {
   commandServer.handleClient();
   irLearnLoop();
+  relayLoop();
   updatePresence();
   handleSerial();
   updateLed();
