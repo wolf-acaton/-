@@ -8,6 +8,7 @@ from auth.permissions import visible_rooms_sql
 from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from db.database import connect
+from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from sensor_readings import ReadingError, controllers_status, save_message
 
@@ -38,6 +39,7 @@ def receive_readings(message: RoomMessage):
             checks = process_reading(conn, message.room_id, message.timestamp)
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
+            send_overdue_reminders(conn, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection}
