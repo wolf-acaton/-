@@ -440,13 +440,15 @@ def _reminder_message(fault):
     return f"תזכורת: התקלה ב{place} ({STATUS_LABELS[fault['status']]}) לא טופלה בזמן (תקלה {fault['id']})"
 
 
-def send_overdue_reminders(conn, timestamp):
+def send_overdue_reminders(conn, now=None):
     """תזכורת לאב הבית על כל תקלה שלא טופלה בזמן (BR-20b). מחזירה את מספרי התקלות שקיבלו תזכורת.
 
-    רצה בכל קריאת חיישנים. כל תקלה מקבלת תזכורת אחת, עד שהיא מתעדכנת: אחרי שינוי סטטוס,
-    אם היא שוב לא מטופלת בזמן, נשלחת תזכורת חדשה.
+    רצה בכל קריאת חיישנים, לפי השעון של השרת (כמו הסימון בכתום). כל תקלה מקבלת תזכורת אחת,
+    עד שהיא מתעדכנת: אחרי שינוי סטטוס, אם היא שוב לא מטופלת בזמן, נשלחת תזכורת חדשה.
+    now: לבדיקות בלבד (ISO).
     """
-    select, params = _select_faults(conn, now=timestamp)
+    now = now or _now()
+    select, params = _select_faults(conn, now)
     reminded = []
     for fault in conn.execute(f"{select} WHERE overdue", params).fetchall():
         message = _reminder_message(fault)
@@ -455,7 +457,9 @@ def send_overdue_reminders(conn, timestamp):
             (REMINDER_ALERT, message, fault["updated_at"])).fetchone()
         if already_sent:
             continue
-        create_alert(conn, REMINDER_ALERT, message, {ALERT_CARETAKER},
-                     room_id=fault["room_id"], ac_id=fault["ac_id"], timestamp=timestamp)
-        reminded.append(fault["id"])
+        # בתקלת מזגן החדר נגזר מהמזגן, כדי שמזגן שהועבר חדר לא יכשיל את ההתראה
+        room_id = None if fault["ac_id"] else fault["room_id"]
+        if create_alert(conn, REMINDER_ALERT, message, {ALERT_CARETAKER},
+                        room_id=room_id, ac_id=fault["ac_id"], timestamp=now):
+            reminded.append(fault["id"])
     return reminded

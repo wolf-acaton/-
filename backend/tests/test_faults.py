@@ -505,9 +505,10 @@ class TestOverdueReminders(FaultsTestBase):
                 "SELECT recipient_role, ac_id, message FROM alerts WHERE type = 'fault_reminder'")]
 
     def test_suspect_after_24_hours_gets_a_reminder_for_the_caretaker_only(self):
-        # שעה קבועה ביום: קריאה בלילה מפעילה את כיבוי הלילה, שמנסה לשלוח פקודות למזגנים.
-        # הסימון בכתום של חשד בן 25 שעות נבדק ב-TestOverdue.
-        fault = self.suspect("205-A", timestamp=self.OPENED)
+        # התזכורת לפי השעון של השרת. הקריאה בשעה קבועה ביום: קריאה בלילה מפעילה את כיבוי הלילה,
+        # שמנסה לשלוח פקודות למזגנים. הסימון בכתום של חשד בן 25 שעות נבדק ב-TestOverdue.
+        opened = (datetime.now() - timedelta(hours=25)).isoformat(timespec="seconds")
+        fault = self.suspect("205-A", timestamp=opened)
         res = self.client.post("/api/sensors/readings", json={"room_id": "101", "timestamp": "2026-12-18T09:00:00"})
         self.assertEqual(res.status_code, 200)
         reminders = self.reminders()
