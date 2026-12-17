@@ -1,0 +1,17 @@
+.savings-table {
+  border-collapse: collapse;
+  min-width: 60%;
+  margin-bottom: 16px;
+}
+
+.savings-table th,
+.savings-table td {
+  border-bottom: 1px solid #ddd;
+  padding: 8px 12px;
+  text-align: start;
+}
+
+.savings-note {
+  color: #666;
+  font-size: 0.9em;
+}

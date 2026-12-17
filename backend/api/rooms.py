@@ -2,6 +2,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from api.settings import read_setting
 from auth.current_user import get_current_user
 from auth.permissions import can_control_room, can_see_room, visible_rooms_sql
 from db.database import connect
@@ -65,19 +66,24 @@ def room_lessons(room_id: str, user=Depends(get_current_user)):
 
 @router.get("/floors")
 def list_floors(user=Depends(get_current_user)):
-    """הקומות שמותר לראות, עם סיכום קצר לכל קומה (בשביל מפת הקומות)."""
+    """הקומות שמותר לראות, עם סיכום קצר לכל קומה (בשביל מפת הקומות).
+
+    empty_rooms_cost_per_hour: כמה ₪ לשעה עולים עכשיו המזגנים שדולקים בחדרים ריקים (FR-30, אישיו #31).
+    """
     with connect() as conn:
         rooms = _visible_rooms(conn, user)
         states = rooms_state(conn, rooms)
+        kwh_price = read_setting(conn, "kwh_price")
     floors = {}
     for s in states:
         f = floors.setdefault(s["floor"], {
             "floor": s["floor"], "rooms": 0, "occupied": 0, "acs_running": 0,
-            "acs_running_in_empty_rooms": 0,
+            "acs_running_in_empty_rooms": 0, "empty_rooms_cost_per_hour": 0.0,
         })
         f["rooms"] += 1
         f["occupied"] += 1 if s["presence"] else 0
         f["acs_running"] += s["acs_running"]
         if s["presence"] is False:
             f["acs_running_in_empty_rooms"] += s["acs_running"]
+            f["empty_rooms_cost_per_hour"] += kwh_price * sum(a["power_kw"] or 0 for a in s["acs"] if a["running"])
     return [floors[k] for k in sorted(floors)]
