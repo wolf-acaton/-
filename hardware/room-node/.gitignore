@@ -1,0 +1,3 @@
+# WiFi password lives here - never commit it
+include/config.h
+.pio/
