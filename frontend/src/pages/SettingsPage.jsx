@@ -47,9 +47,11 @@ function Value({ kind, value, editable, onChange }) {
   return editable ? <ValueInput kind={kind} value={value} onChange={onChange} /> : showValue(value);
 }
 
-// שמירה של שורה אחת: שולחת לשרת, ומחזיקה את מצב השמירה ואת ההודעה
+// שמירה של שורה אחת: שולחת לשרת, ומחזיקה את מצב השמירה ואת ההודעה.
+// edited() מוחקת את ההודעה כשמשנים את הערך, כדי ש"נשמר" לא יופיע ליד ערך שעוד לא נשמר.
 function useSave(send) {
   const [state, setState] = useState({ saving: false, message: "", failed: false });
+  const edited = () => setState((s) => ({ ...s, message: "", failed: false }));
   async function save() {
     setState({ saving: true, message: "", failed: false });
     try {
@@ -59,7 +61,7 @@ function useSave(send) {
       setState({ saving: false, message: errorText(error), failed: true });
     }
   }
-  return [save, state];
+  return [save, state, edited];
 }
 
 function SaveCell({ save, state }) {
@@ -80,12 +82,16 @@ function SaveCell({ save, state }) {
 // שורה עם ערך אחד: הגדרה או שעת סיום של שנתון. send(value) מחזירה את הערך שנשמר.
 function SingleValueRow({ label, initial, canEdit, send }) {
   const [value, setValue] = useState(initial);
-  const [save, state] = useSave(async () => setValue(await send(value)));
+  const [save, state, edited] = useSave(async () => setValue(await send(value)));
+  const change = (newValue) => {
+    setValue(newValue);
+    edited();
+  };
   return (
     <tr>
       <td>{label}</td>
       <td>
-        <Value kind={kindOf(initial)} value={value} editable={canEdit} onChange={setValue} />
+        <Value kind={kindOf(initial)} value={value} editable={canEdit} onChange={change} />
       </td>
       {canEdit && <SaveCell save={save} state={state} />}
     </tr>
@@ -95,11 +101,15 @@ function SingleValueRow({ label, initial, canEdit, send }) {
 function RuleRow({ rule, canEdit }) {
   const [draft, setDraft] = useState(rule);
   const isEditable = (key) => canEdit && !rule.read_only.includes(key);
-  const [save, state] = useSave(async () => {
+  const [save, state, edited] = useSave(async () => {
     const params = Object.fromEntries(Object.entries(draft.params).filter(([key]) => isEditable(key)));
     setDraft(await apiPatch(`/api/rules/${rule.code}`, { params, is_active: draft.is_active }));
   });
-  const setParam = (key, value) => setDraft({ ...draft, params: { ...draft.params, [key]: value } });
+  const change = (newDraft) => {
+    setDraft(newDraft);
+    edited();
+  };
+  const setParam = (key, value) => change({ ...draft, params: { ...draft.params, [key]: value } });
 
   return (
     <tr>
@@ -112,7 +122,7 @@ function RuleRow({ rule, canEdit }) {
           "בוטל"
         ) : (
           <Value kind="flag" value={draft.is_active} editable={canEdit}
-                 onChange={(is_active) => setDraft({ ...draft, is_active })} />
+                 onChange={(is_active) => change({ ...draft, is_active })} />
         )}
       </td>
       <td>
