@@ -216,6 +216,14 @@ CREATE TABLE settings (
     description  TEXT
 );
 
+-- מתי מצב "מעקב בלבד" היה פעיל (אישיו #31). דוח החיסכון משווה את הימים האלה לימים שאחריהם.
+-- נרשם לבד כשמשנים את monitoring_only בהגדרות. ended_at ריק = המעקב עדיין פעיל.
+CREATE TABLE monitoring_periods (
+    id          INTEGER PRIMARY KEY,
+    started_at  TEXT NOT NULL,
+    ended_at    TEXT
+);
+
 -- חריג לשעת הסגירה ביום מיוחד (אישיו #22). בלי חריג: closing_time מההגדרות.
 -- שעה לפני שעת החיבור בבוקר היא אחרי חצות של אותו ערב: "00:30" ב-2026-12-18 = הלילה שבין 18.12 ל-19.12.
 CREATE TABLE closing_exceptions (

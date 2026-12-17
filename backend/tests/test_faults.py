@@ -367,6 +367,30 @@ class TestFaultsApi(FaultsTestBase):
         self.assertEqual(typing.get_args(ActionName), USER_ACTIONS)
 
 
+class TestSecretaryView(FaultsTestBase):
+    """מה רואה מזכירת השנתון (אישיו #44, FR-23)."""
+
+    def test_secretary_of_floor_2_sees_only_her_faults_and_cannot_edit(self):
+        self.suspect("101-A")
+        hers = self.suspect("205-A")
+        confirmed = self.suspect("206-A")
+        self.act(confirmed, "confirm", self.user("caretaker"))
+        headers = self.login("secretary_h")
+        faults = self.client.get("/api/faults", headers=headers).json()
+        self.assertEqual({f["id"] for f in faults}, {hers, confirmed})
+        for f in faults:
+            self.assertEqual((f["floor"], f["actions"], f["can_edit"], f["can_repair"]), (2, [], False, False))
+        self.assertEqual([f["floor"] for f in self.client.get("/api/floors", headers=headers).json()], [2])
+
+    def test_secretary_is_told_about_a_suspect_and_about_closing(self):
+        fault_id = self.suspect("205-A")
+        self.act(fault_id, "false_alarm", self.user("caretaker"))
+        self.suspect("101-A")                      # שנתון אחר
+        alerts = self.client.get("/api/alerts", headers=self.login("secretary_h")).json()
+        self.assertEqual(sorted((a["type"], a["room_id"]) for a in alerts),
+                         [("fault_closed", "205"), ("fault_suspect", "205")])
+
+
 class TestRepairs(FaultsTestBase):
     def setUp(self):
         super().setUp()
