@@ -253,7 +253,8 @@ def parse_at(items):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description="Aklima room simulator (issue #3)")
-    p.add_argument("--server", default="http://localhost:8000/api/sensors/readings",
+    # 127.0.0.1 ולא localhost: ב-Windows כל שליחה ל-localhost מחכה כשתי שניות לפני שהיא מצליחה
+    p.add_argument("--server", default="http://127.0.0.1:8000/api/sensors/readings",
                    help="where to POST the readings")
     p.add_argument("--no-send", action="store_true", help="do not send to the server")
     p.add_argument("--log", help="also save every reading to this file (JSON lines)")
@@ -303,7 +304,7 @@ def main(argv=None):
     print(f"  simulated day {args.start} -> {args.end}, speed {args.speed:g} min/sec")
     print(f"  readings -> {'(not sent)' if args.no_send else args.server}")
     if http:
-        print(f"  commands <- http://localhost:{args.port}  (POST /command, /faults, GET /state)")
+        print(f"  commands <- http://127.0.0.1:{args.port}  (POST /command, /faults, GET /state)")
     if not args.no_console:
         print("  type 'help' for commands")
         threading.Thread(target=console_thread, args=(sim, lock, control), daemon=True).start()

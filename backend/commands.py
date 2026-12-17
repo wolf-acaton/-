@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import urllib.error
@@ -9,7 +10,8 @@ from decision_log import record_decision
 from room_state import running_by_sensors
 from sensor_readings import current_time
 
-DEFAULT_HARDWARE_URL = "http://localhost:8100"
+# 127.0.0.1 ולא localhost: ב-Windows כל פנייה ל-localhost מנסה קודם IPv6 ומחכה כשתי שניות
+DEFAULT_HARDWARE_URL = "http://127.0.0.1:8100"
 MAX_ATTEMPTS = 2
 REMOTE_READINGS_NEEDED = 2
 
@@ -49,7 +51,8 @@ def transmit(payload, url):
     try:
         with urllib.request.urlopen(req, timeout=3):
             return True
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+        # ValueError / InvalidURL: כתובת פגומה של לוח. מזגן אחד לא מקבל את הפקודה, והשאר כן
         return False
 
 

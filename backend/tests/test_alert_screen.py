@@ -91,6 +91,23 @@ class TestRespond(AlertScreenBase):
                                 "ORDER BY id DESC LIMIT 1").fetchone()
         self.assertEqual((last["action"], last["source"]), ("off", "dashboard"))
 
+    def test_turn_off_in_monitoring_mode_says_nothing_was_sent(self):
+        self.client.post("/api/sensors/readings", json=reading("101", "2026-12-17T12:00:00"))
+        with connect(self.path) as conn:
+            conn.execute("UPDATE settings SET value = '1' WHERE key = 'monitoring_only'")
+        self.empty_room_alert()
+        res = self.respond("caretaker", self.my_alerts("caretaker")[0]["id"], "turn_off")
+        self.assertEqual((res.status_code, res.json()["turned_off"], self.sent), (200, [], []))
+        self.assertIn("מעקב בלבד", res.json()["alert"]["outcome"])
+
+    def test_turn_off_that_did_not_reach_the_room_says_so(self):
+        commands.transmit = lambda payload, url: False
+        self.client.post("/api/sensors/readings", json=reading("101", "2026-12-17T12:00:00"))
+        self.empty_room_alert()
+        res = self.respond("caretaker", self.my_alerts("caretaker")[0]["id"], "turn_off")
+        self.assertEqual(res.json()["turned_off"], [])
+        self.assertIn("לא ענה", res.json()["alert"]["outcome"])
+
     def test_keep_on_sends_nothing(self):
         self.empty_room_alert()
         alert_id = self.my_alerts("caretaker")[0]["id"]

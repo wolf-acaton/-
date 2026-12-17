@@ -218,6 +218,13 @@ class TestNightShutdown(unittest.TestCase):
         self.assertEqual(len(self.send("101", "22:00")), ALL_ACS)
         self.assertEqual(self.send("101", "22:05"), [("101-A", "relay_off")])
 
+    def test_relay_buttons_in_monitoring_mode_do_not_stop_the_morning_reconnect(self):
+        self.shut_down_and_disconnect_101()
+        self.set_setting("monitoring_only", "1")
+        with connect(self.path) as conn:   # "חיבור חשמל" מהמסך: במצב מעקב רק נרשם "הייתי עושה"
+            commands.send_command(conn, "101-A", "relay_on", "חיבור חשמל", "dashboard")
+        self.assertEqual(self.send("101", f"{NEXT_DAY}T06:00:00"), [("101-A", "relay_on")])
+
     def test_no_shutdown_when_br_12_is_off(self):
         self.set_rule("BR-12", is_active=False)
         self.assertEqual(self.send("101", "22:00"), [])

@@ -7,7 +7,7 @@ from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, alerts_for_user, mark
                     same_event_ids, set_outcome, unread_count)
 from auth.current_user import get_current_user
 from auth.permissions import can_control_room
-from commands import send_command
+from commands import monitoring_only, send_command
 from db.database import connect
 from room_state import room_state
 
@@ -73,14 +73,21 @@ def respond_to_alert(alert_id: int, body: Response, user=Depends(get_current_use
         if room is None or not can_control_room(user, room):
             raise HTTPException(status_code=403, detail="אין הרשאה לשלוט בחדר הזה")
 
-        turned_off = []
+        turned_off, not_delivered = [], []
         if body.choice == "turn_off":
+            monitoring = monitoring_only(conn)
             for ac in room_state(conn, room)["acs"]:
                 if ac["running"]:
-                    send_command(conn, ac["id"], "off", "כיבוי עכשיו מהתראת חדר ריק",
-                                 source="dashboard", user_id=user["id"])
-                    turned_off.append(ac["id"])
-            outcome = f"כובה עכשיו על ידי {user['name']}"
+                    result = send_command(conn, ac["id"], "off", "כיבוי עכשיו מהתראת חדר ריק",
+                                          source="dashboard", user_id=user["id"])
+                    (turned_off if result["delivered"] else not_delivered).append(ac["id"])
+            if monitoring:
+                outcome = f"{user['name']} בחרה לכבות, אבל המערכת במצב \"מעקב בלבד\" ולא שלחה פקודה"
+            elif not_delivered:
+                outcome = (f"{user['name']} בחרה לכבות, אבל הרכיב בחדר לא ענה "
+                           f"({', '.join(not_delivered)}). כדאי לבדוק בחדר")
+            else:
+                outcome = f"כובה עכשיו על ידי {user['name']}"
         else:
             outcome = f"הושאר פועל על ידי {user['name']}"
 

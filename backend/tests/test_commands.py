@@ -166,6 +166,18 @@ class TestCommands(unittest.TestCase):
         self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
         self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.31:8100"])
 
+    def test_malformed_board_address_is_ignored(self):
+        for url in ("http://192.168.1.5:80x", "http://", "https://:8100"):
+            msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+            msg["command_url"] = url
+            self.assertEqual(self.client.post("/api/sensors/readings", json=msg).status_code, 200, url)
+        self.command("101-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+    def test_malformed_url_does_not_break_sending(self):
+        commands.transmit = self.old_transmit
+        self.assertFalse(commands.transmit({"ac_id": "101-A", "action": "off"}, "http://192.168.1.5:80x"))
+
     def test_bad_board_address_is_ignored(self):
         msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
         msg["command_url"] = "file:///etc/passwd"
