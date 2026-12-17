@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
+from cleaning import check_cleaning
 from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from db.database import connect
@@ -42,10 +43,11 @@ def receive_readings(message: RoomMessage):
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
+            cleaning = check_cleaning(conn, message.timestamp, message.room_id)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
-            "timetable": timetable, "precooling": precooling}
+            "timetable": timetable, "precooling": precooling, "cleaning_alerts": cleaning}
 
 
 @router.get("/status")
