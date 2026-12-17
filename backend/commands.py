@@ -91,7 +91,7 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered}
 
 
-def _sensor_states(conn, ac_id, limit):
+def sensor_states(conn, ac_id, limit):
     rows = conn.execute(
         "SELECT a.timestamp, a.temperature, a.current_amps, r.temperature AS room_temp "
         "FROM sensor_readings a "
@@ -126,7 +126,7 @@ def verify_commands(conn, room_id, timestamp):
     ).fetchall()
     results = []
     for command in pending:
-        states = _sensor_states(conn, command["ac_id"], 1)
+        states = sensor_states(conn, command["ac_id"], 1)
         if not states or states[0][0] != timestamp or states[0][1] is None:
             continue
         if states[0][1] == EXPECTED_RUNNING[command["action"]]:
@@ -153,7 +153,7 @@ def detect_remote_changes(conn, room_id, timestamp):
         ).fetchone()
         if busy:
             continue
-        states = _sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
+        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
         if len(states) < REMOTE_READINGS_NEEDED or states[0][0] != timestamp:
             continue
         values = {running for _, running in states}
