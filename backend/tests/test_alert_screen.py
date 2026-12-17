@@ -56,7 +56,7 @@ class AlertScreenBase(unittest.TestCase):
     def empty_room_alert(self, room_id="101", evening=False):
         with connect(self.path) as conn:
             create_alert(conn, EMPTY_ROOM, f"חדר {room_id} ריק 5 דקות, המזגנים ייכבו בעוד 10 דקות",
-                         [CARETAKER, GRADE_SECRETARY], room_id=room_id, is_evening=evening,
+                         [CARETAKER, GRADE_SECRETARY], room_id=room_id, is_evening=evening or None,
                          timestamp="2026-12-17T12:05:00")
 
     def my_alerts(self, username):
@@ -128,7 +128,8 @@ class TestRespond(AlertScreenBase):
 
     def test_only_empty_room_alerts_take_an_answer(self):
         with connect(self.path) as conn:
-            create_alert(conn, "fault_suspect", "חשד לתקלה", [CARETAKER], ac_id="101-A")
+            create_alert(conn, "fault_suspect", "חשד לתקלה", [CARETAKER], ac_id="101-A",
+                         timestamp="2026-12-17T12:06:00")
         alert_id = self.my_alerts("caretaker")[0]["id"]
         self.assertFalse(self.my_alerts("caretaker")[0]["needs_response"])
         self.assertEqual(self.respond("caretaker", alert_id, "turn_off").status_code, 400)
@@ -162,7 +163,8 @@ class TestLivePopup(AlertScreenBase):
             ws.receive_json()
             self.empty_room_alert("101")
             with connect(self.path) as conn:
-                create_alert(conn, "fault_suspect", "חשד לתקלה בקומה 2", [GRADE_SECRETARY], room_id="201")
+                create_alert(conn, "fault_suspect", "חשד לתקלה בקומה 2", [GRADE_SECRETARY], room_id="201",
+                             timestamp="2026-12-17T12:06:00")
             msg = self.receive_until(ws, "alert")
         self.assertEqual(msg["alert"]["room_id"], "201")
 
@@ -171,7 +173,8 @@ class TestLivePopup(AlertScreenBase):
             ws.receive_json()
             self.empty_room_alert(evening=True)
             with connect(self.path) as conn:
-                create_alert(conn, "fault_suspect", "חשד לתקלה", [CARETAKER], ac_id="102-A")
+                create_alert(conn, "fault_suspect", "חשד לתקלה", [CARETAKER], ac_id="102-A",
+                             timestamp="2026-12-17T12:06:00")
             msg = self.receive_until(ws, "alert")
         self.assertEqual(msg["alert"]["type"], "fault_suspect")
 
