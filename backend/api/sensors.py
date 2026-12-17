@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
+from commands import process_reading
 from db.database import connect
 from sensor_readings import ReadingError, controllers_status, save_message
 
@@ -31,9 +32,10 @@ def receive_readings(message: RoomMessage):
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
+            checks = process_reading(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"saved": saved}
+    return {"saved": saved, **checks}
 
 
 @router.get("/status")
