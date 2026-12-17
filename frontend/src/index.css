@@ -188,3 +188,16 @@ body {
 tr.unread td {
   font-weight: bold;
 }
+
+tr.inactive td {
+  color: #888;
+}
+
+.user-form {
+  margin-top: 24px;
+}
+
+.user-form label {
+  display: inline-block;
+  margin: 4px 0;
+}
