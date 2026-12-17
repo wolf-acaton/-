@@ -25,6 +25,7 @@ CONTROLLER_MESSAGE = {
     "controller_id": "esp32-101",
     "room_id": "101",
     "timestamp": "2026-12-17T09:30:00",
+    "command_url": "http://192.168.1.31:8100",
     "presence": True,
     "room_temp": 25.4,
     "acs": [{"ac_id": "101-A", "temp_near_ac": 14.2}, {"ac_id": "101-B", "temp_near_ac": 26.0}],
@@ -44,7 +45,9 @@ class TestSameFormatAsSimulator(unittest.TestCase):
     def test_controller_uses_the_simulator_keys(self):
         sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
         sim_msg = next(m for m in sim.readings() if m["room_id"] == "101")
-        self.assertEqual(set(CONTROLLER_MESSAGE), set(sim_msg))
+        # The board adds "command_url" (where to send IR commands, issue #10); the backend ignores
+        # unknown fields, so everything else must be exactly the simulator's keys.
+        self.assertEqual(set(CONTROLLER_MESSAGE) - {"command_url"}, set(sim_msg))
         self.assertEqual([a["ac_id"] for a in CONTROLLER_MESSAGE["acs"]],
                          [a["ac_id"] for a in sim_msg["acs"]])
         self.assertEqual(validate(CONTROLLER_MESSAGE), [])
