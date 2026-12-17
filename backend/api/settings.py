@@ -37,6 +37,7 @@ NULLABLE_PARAMS = {"new_ac_price"}
 SETTING_KINDS = {
     "closing_time": "time",
     "night_reconnect_time": "time",
+    "evening_ends": "time",
     "kwh_price": "price",
     "monitoring_only": "flag",
 }
