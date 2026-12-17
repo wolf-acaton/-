@@ -1,0 +1,124 @@
+from datetime import datetime, timedelta
+
+KEEP_DAYS = 30
+
+CARETAKER = "caretaker"
+GRADE_SECRETARY = "grade_secretary"
+MANAGEMENT = "management"
+TARGETS = {CARETAKER, GRADE_SECRETARY, MANAGEMENT}
+
+
+class AlertError(ValueError):
+    pass
+
+
+def _now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _room_of(conn, room_id, ac_id):
+    if ac_id is not None:
+        row = conn.execute(
+            "SELECT r.* FROM acs a JOIN rooms r ON r.id = a.room_id WHERE a.id = ?", (ac_id,)
+        ).fetchone()
+        if row is None:
+            raise AlertError(f"המזגן {ac_id} לא קיים")
+        if room_id is not None and row["id"] != room_id:
+            raise AlertError(f"המזגן {ac_id} לא נמצא בחדר {room_id}")
+        return row
+    if room_id is not None:
+        row = conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
+        if row is None:
+            raise AlertError(f"החדר {room_id} לא קיים")
+        return row
+    return None
+
+
+def _recipients(conn, targets, room):
+    users = []
+    if CARETAKER in targets:
+        users += conn.execute(
+            "SELECT id, role FROM users WHERE role = 'caretaker' AND is_active = 1"
+        ).fetchall()
+    if MANAGEMENT in targets:
+        users += conn.execute(
+            "SELECT id, role FROM users WHERE role = 'management' AND is_active = 1"
+        ).fetchall()
+    if GRADE_SECRETARY in targets and room is not None and room["grade_id"] is not None:
+        users += conn.execute(
+            "SELECT id, role FROM users WHERE role = 'secretary' AND is_active = 1 AND grade_id = ?",
+            (room["grade_id"],),
+        ).fetchall()
+    seen = {}
+    for u in users:
+        seen[u["id"]] = u["role"]
+    return seen
+
+
+def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
+                 is_evening=False, timestamp=None):
+    targets = set(targets)
+    unknown = targets - TARGETS
+    if unknown or not targets:
+        raise AlertError(f"נמענות לא מוכרות: {sorted(unknown)}")
+    if not message or not message.strip():
+        raise AlertError("להתראה חייבת להיות הודעה")
+
+    room = _room_of(conn, room_id, ac_id)
+    if room is not None:
+        room_id = room["id"]
+    timestamp = timestamp or _now()
+
+    ids = []
+    for user_id, role in _recipients(conn, targets, room).items():
+        cur = conn.execute(
+            "INSERT INTO alerts (timestamp, type, room_id, ac_id, recipient_role, recipient_user_id, "
+            "message, is_evening) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (timestamp, alert_type, room_id, ac_id, role, user_id, message.strip(), 1 if is_evening else 0),
+        )
+        ids.append(cur.lastrowid)
+
+    cutoff = (datetime.fromisoformat(timestamp) - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
+    conn.execute("DELETE FROM alerts WHERE timestamp < ?", (cutoff,))
+    return ids
+
+
+def set_outcome(conn, alert_ids, outcome):
+    if not outcome or not outcome.strip():
+        raise AlertError("צריך לכתוב מה קרה בסוף")
+    ids = list(alert_ids)
+    if not ids:
+        return 0
+    marks = ",".join("?" * len(ids))
+    cur = conn.execute(f"UPDATE alerts SET outcome = ? WHERE id IN ({marks})", (outcome.strip(), *ids))
+    return cur.rowcount
+
+
+def _since(now, days=KEEP_DAYS):
+    now = datetime.fromisoformat(now) if now else datetime.now()
+    return (now - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def alerts_for_user(conn, user_id, unread_only=False, limit=100, now=None):
+    sql = "SELECT * FROM alerts WHERE recipient_user_id = ? AND timestamp >= ?"
+    params = [user_id, _since(now)]
+    if unread_only:
+        sql += " AND is_read = 0"
+    sql += " ORDER BY timestamp DESC, id DESC LIMIT ?"
+    params.append(limit)
+    return [dict(r) for r in conn.execute(sql, params)]
+
+
+def unread_count(conn, user_id, now=None):
+    row = conn.execute(
+        "SELECT COUNT(*) n FROM alerts WHERE recipient_user_id = ? AND is_read = 0 AND timestamp >= ?",
+        (user_id, _since(now)),
+    ).fetchone()
+    return row["n"]
+
+
+def mark_read(conn, alert_id, user_id):
+    cur = conn.execute(
+        "UPDATE alerts SET is_read = 1 WHERE id = ? AND recipient_user_id = ?", (alert_id, user_id)
+    )
+    return cur.rowcount == 1
