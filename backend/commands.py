@@ -3,6 +3,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from alerts import CARETAKER, create_alert
@@ -56,6 +57,19 @@ def transmit(payload, url):
         return False
 
 
+def transmit_all(outbox):
+    """שולחת את הפקודות שנאספו ב-outbox, במקביל. נקראת אחרי שהשינויים במסד נשמרו.
+
+    כך המסד לא נשאר נעול בזמן שמחכים ללוחות: בכיבוי הלילה יש 76 פקודות, ולוח שלא עונה
+    מעכב כל פקודה עד 3 שניות. אם המסד נעול כל הזמן הזה, קריאות החיישנים והמסכים נכשלים
+    ב-"database is locked".
+    """
+    if not outbox:
+        return []
+    with ThreadPoolExecutor(max_workers=min(16, len(outbox))) as pool:
+        return list(pool.map(lambda item: transmit(*item), outbox))
+
+
 def monitoring_only(conn):
     """האם מצב "מעקב בלבד" פעיל. ההגדרה נקבעת במסך ההגדרות (רק אב הבית משנה)."""
     row = conn.execute("SELECT value FROM settings WHERE key = 'monitoring_only'").fetchone()
@@ -86,7 +100,9 @@ def _payload(command):
 
 
 def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=None,
-                 setpoint=None, mode=None):
+                 setpoint=None, mode=None, outbox=None):
+    """outbox: רשימה. כשהיא נתונה הפקודה לא נשלחת עכשיו אלא נאספת לרשימה, ו-delivered הוא None.
+    מי שמעביר outbox שולח אחר כך עם transmit_all, אחרי שהמסד נשמר."""
     ac = conn.execute("SELECT id, can_remote_power FROM acs WHERE id = ?", (ac_id,)).fetchone()
     if ac is None:
         raise CommandError(f"אין מזגן כזה: {ac_id}")
@@ -121,7 +137,12 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         (ac_id, action, channel, setpoint, mode, decision_id, sent_at, status),
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
-    delivered = transmit(_payload(command), room_command_url(conn, ac_id))
+    message = (_payload(command), room_command_url(conn, ac_id))
+    if outbox is not None:
+        outbox.append(message)
+        delivered = None
+    else:
+        delivered = transmit(*message)
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
             "monitoring_only": False, "decision_id": decision_id}
 
@@ -172,7 +193,7 @@ def _fail(conn, command, timestamp):
     _record_actual_state(conn, command, f"הפקודה לא בוצעה: המזגן לא הגיב לפקודת {word}", timestamp)
 
 
-def verify_commands(conn, room_id, timestamp):
+def verify_commands(conn, room_id, timestamp, outbox=None):
     pending = conn.execute(
         "SELECT c.*, d.rule_code FROM commands c JOIN acs a ON a.id = c.ac_id "
         "LEFT JOIN decisions d ON d.id = c.decision_id "
@@ -195,7 +216,11 @@ def verify_commands(conn, room_id, timestamp):
         elif command["attempts"] < MAX_ATTEMPTS:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
-            transmit(_payload(command), room_command_url(conn, command["ac_id"]))
+            message = (_payload(command), room_command_url(conn, command["ac_id"]))
+            if outbox is not None:
+                outbox.append(message)
+            else:
+                transmit(*message)
             results.append((command["id"], "resent"))
         else:
             _fail(conn, command, timestamp)
@@ -227,8 +252,8 @@ def detect_remote_changes(conn, room_id, timestamp):
     return changed
 
 
-def process_reading(conn, room_id, timestamp):
+def process_reading(conn, room_id, timestamp, outbox=None):
     stamp = datetime.fromisoformat(str(timestamp)).isoformat(timespec="seconds")
-    verified = verify_commands(conn, room_id, stamp)
+    verified = verify_commands(conn, room_id, stamp, outbox)
     remote = detect_remote_changes(conn, room_id, stamp)
     return {"commands": verified, "remote_changes": remote}

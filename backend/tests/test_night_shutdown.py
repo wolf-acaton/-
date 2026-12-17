@@ -225,6 +225,33 @@ class TestNightShutdown(unittest.TestCase):
             commands.send_command(conn, "101-A", "relay_on", "חיבור חשמל", "dashboard")
         self.assertEqual(self.send("101", f"{NEXT_DAY}T06:00:00"), [("101-A", "relay_on")])
 
+    def test_database_is_not_locked_while_commands_go_out(self):
+        """הפקודות נשלחות אחרי שהמסד נשמר, ובמקביל: לוח איטי לא נועל את המערכת."""
+        import sqlite3
+        import threading
+        import time as clock
+        locked, lock = [], threading.Lock()
+
+        def slow_board(payload, url):
+            clock.sleep(0.2)
+            with lock:   # בזמן השליחה אפשר לכתוב למסד. בדיקה אחת בכל פעם, כדי שלא יחסמו זו את זו
+                probe = sqlite3.connect(self.path, timeout=0)
+                try:
+                    probe.execute("BEGIN IMMEDIATE")
+                    probe.rollback()
+                except sqlite3.OperationalError:
+                    locked.append(payload["ac_id"])
+                finally:
+                    probe.close()
+            return True
+
+        commands.transmit = slow_board
+        started = clock.monotonic()
+        self.assertEqual(len(self.send("101", "22:00")), ALL_ACS)
+        elapsed = clock.monotonic() - started
+        self.assertEqual(locked, [])
+        self.assertLess(elapsed, 0.2 * ALL_ACS / 4)   # לא אחת אחרי השנייה (15 שניות)
+
     def test_no_shutdown_when_br_12_is_off(self):
         self.set_rule("BR-12", is_active=False)
         self.assertEqual(self.send("101", "22:00"), [])

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
-from commands import process_reading
+from commands import process_reading, transmit_all
 from db.database import connect
 from night_shutdown import run_night_shutdown
 from sensor_readings import ReadingError, controllers_status, save_message
@@ -31,13 +31,16 @@ class RoomMessage(BaseModel):
 
 @router.post("/readings")
 def receive_readings(message: RoomMessage):
+    outbox = []
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
-            checks = process_reading(conn, message.room_id, message.timestamp)
-            night = run_night_shutdown(conn, message.timestamp)
+            checks = process_reading(conn, message.room_id, message.timestamp, outbox)
+            night = run_night_shutdown(conn, message.timestamp, outbox)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    # רק אחרי שהמסד נשמר ושוחרר: שליחה ללוחות, במקביל. ראו transmit_all.
+    transmit_all(outbox)
     return {"saved": saved, **checks, "night_shutdown": night}
 
 
