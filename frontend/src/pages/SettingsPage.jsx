@@ -3,8 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../api.js";
-import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
+import { errorText, useSave } from "../useSave.js";
 import { PARAM_LABELS, REFERENCE_LABELS } from "../settingsLabels.js";
 
 const PARTS = [
@@ -40,23 +40,6 @@ function ValueInput({ kind, value, onChange }) {
 
 function Value({ kind, value, editable, onChange }) {
   return editable ? <ValueInput kind={kind} value={value} onChange={onChange} /> : showValue(value);
-}
-
-// שמירה של שורה אחת: שולחת לשרת, ומחזיקה את מצב השמירה ואת ההודעה.
-// edited() מוחקת את ההודעה כשמשנים את הערך, כדי ש"נשמר" לא יופיע ליד ערך שעוד לא נשמר.
-function useSave(send) {
-  const [state, setState] = useState({ saving: false, message: "", failed: false });
-  const edited = () => setState((s) => ({ ...s, message: "", failed: false }));
-  async function save() {
-    setState({ saving: true, message: "", failed: false });
-    try {
-      await send();
-      setState({ saving: false, message: "נשמר", failed: false });
-    } catch (error) {
-      setState({ saving: false, message: errorText(error), failed: true });
-    }
-  }
-  return [save, state, edited];
 }
 
 function SaveCell({ save, state }) {

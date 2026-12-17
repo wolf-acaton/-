@@ -4,6 +4,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiGet, apiPost } from "../api.js";
+import AddFaultForm from "../components/AddFaultForm.jsx";
 import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
 import "./FaultsPage.css";
@@ -281,6 +282,7 @@ export default function FaultsPage() {
           </tbody>
         </table>
       )}
+      <AddFaultForm onAdded={reload} />
     </div>
   );
 }

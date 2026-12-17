@@ -7,6 +7,9 @@ GRADE_SECRETARY = "grade_secretary"
 MANAGEMENT = "management"
 TARGETS = {CARETAKER, GRADE_SECRETARY, MANAGEMENT}
 
+EVENING_RULE = "BR-20a"
+DEFAULT_EVENING_ENDS = "07:00"
+
 EMPTY_ROOM = "empty_room"
 EMPTY_ROOM_MINUTES_TO_OFF = 10
 
@@ -58,8 +61,30 @@ def _recipients(conn, targets, room):
     return seen
 
 
+def _evening_starts(conn, room):
+    if room is not None and room["grade_id"] is not None:
+        row = conn.execute("SELECT day_end_time FROM grades WHERE id = ?", (room["grade_id"],)).fetchone()
+        if row is not None:
+            return row["day_end_time"]
+    row = conn.execute("SELECT MAX(day_end_time) AS t FROM grades").fetchone()
+    return row["t"] if row else None
+
+
+def is_evening_for_room(conn, room, timestamp):
+    rule = conn.execute("SELECT is_active FROM rules WHERE code = ?", (EVENING_RULE,)).fetchone()
+    if rule is None or not rule["is_active"]:
+        return False
+    hhmm = datetime.fromisoformat(timestamp).strftime("%H:%M")
+    row = conn.execute("SELECT value FROM settings WHERE key = 'evening_ends'").fetchone()
+    ends = row["value"] if row else DEFAULT_EVENING_ENDS
+    if hhmm < ends:
+        return True
+    starts = _evening_starts(conn, room)
+    return starts is not None and hhmm >= starts
+
+
 def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
-                 is_evening=False, timestamp=None):
+                 is_evening=None, timestamp=None):
     targets = set(targets)
     unknown = targets - TARGETS
     if unknown or not targets:
@@ -71,6 +96,8 @@ def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
     if room is not None:
         room_id = room["id"]
     timestamp = timestamp or _now()
+    if is_evening is None:
+        is_evening = is_evening_for_room(conn, room, timestamp)
 
     ids = []
     for user_id, role in _recipients(conn, targets, room).items():

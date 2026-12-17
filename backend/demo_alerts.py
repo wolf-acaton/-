@@ -20,11 +20,11 @@ def main():
     with connect() as conn:
         if kind == "fault":
             ids = create_alert(conn, "fault_suspect", f"חשד לתקלה במזגן {room_id}-A (הדגמה)",
-                               [CARETAKER], ac_id=f"{room_id}-A")
+                               [CARETAKER], ac_id=f"{room_id}-A", is_evening=False)
         else:
             ids = create_alert(conn, EMPTY_ROOM,
                                f"חדר {room_id} ריק 5 דקות בזמן שיעור. המזגנים ייכבו בעוד 10 דקות",
-                               [CARETAKER, GRADE_SECRETARY], room_id=room_id)
+                               [CARETAKER, GRADE_SECRETARY], room_id=room_id, is_evening=False)
     print(f"נוצרו {len(ids)} התראות. אמורות לקפוץ במסך תוך שנייה-שתיים.")
 
 

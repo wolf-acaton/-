@@ -1,4 +1,4 @@
-"""Tests for the fault list and statuses (issue #19). From the backend folder:
+"""Tests for the fault list and statuses (issue #19) and caretaker-added faults (issue #26). From the backend folder:
     python -m unittest tests.test_faults -v
 """
 
@@ -463,6 +463,119 @@ class TestOverdue(FaultsTestBase):
         self.assertFalse(self.faults()[0]["overdue"])
         self.set_rule(active=False, suspect_hours=2)
         self.assertFalse(self.faults()[0]["overdue"])
+
+
+class TestAddFaultApi(FaultsTestBase):
+    """אב הבית מוסיף תקלה שחיישן לא רואה (אישיו #26, FR-18)."""
+
+    def add(self, username, body):
+        return self.client.post("/api/faults", json=body, headers=self.login(username))
+
+    def count(self, table):
+        with connect(self.path) as conn:
+            return conn.execute(f"SELECT COUNT(*) n FROM {table}").fetchone()["n"]
+
+    def test_caretaker_adds_a_fault_and_it_is_saved(self):
+        res = self.add("caretaker", {"ac_id": "101-B", "description": "  מטפטף מים על השולחן  "})
+        self.assertEqual(res.status_code, 201)
+        body = res.json()
+        self.assertEqual((body["ac_id"], body["room_id"], body["kind"]), ("101-B", "101", "ac"))
+        self.assertEqual((body["source"], body["status"]), ("caretaker", "open"))
+        self.assertEqual(body["description"], "מטפטף מים על השולחן")
+        self.assertEqual(body["actions"], ["start_work"])
+        self.assertTrue(body["can_edit"])
+        self.assertEqual([h["action"] for h in body["history"]], ["create"])
+
+        row = self.fault_row(body["id"])
+        caretaker_id = self.user("caretaker")["id"]
+        self.assertEqual((row["source"], row["opened_by"], row["ac_id"]), ("caretaker", caretaker_id, "101-B"))
+        self.assertEqual(self.history(body["id"])[0]["user_id"], caretaker_id)
+        self.assertEqual(self.ac_status("101-B"), "faulty")
+        self.assertEqual(self.ac_status("101-A"), "ok")
+
+    def test_new_fault_appears_at_once_in_the_list_with_its_ac(self):
+        fid = self.add("caretaker", {"ac_id": "101-B", "description": "רעש חזק"}).json()["id"]
+        for username in ("caretaker", "management", "secretary_d"):
+            res = self.client.get("/api/faults", headers=self.login(username))
+            faults = {f["id"]: f for f in res.json()}
+            self.assertIn(fid, faults, username)
+            self.assertEqual(faults[fid]["ac_id"], "101-B")
+        secretary_view = {f["id"]: f for f in self.client.get(
+            "/api/faults", headers=self.login("secretary_d")).json()}[fid]
+        self.assertEqual((secretary_view["actions"], secretary_view["can_edit"]), ([], False))
+        res = self.client.get("/api/faults", headers=self.login("secretary_h"))
+        self.assertNotIn(fid, {f["id"] for f in res.json()})
+
+    def test_room_shows_the_ac_faulty(self):
+        self.add("caretaker", {"ac_id": "101-B", "description": "ריח שרוף"})
+        room = self.client.get("/api/rooms/101", headers=self.login("caretaker")).json()
+        self.assertEqual({a["id"]: a["status"] for a in room["acs"]}["101-B"], "faulty")
+
+    def test_no_alert_is_sent(self):
+        before = self.count("alerts")
+        self.add("caretaker", {"ac_id": "101-B", "description": "מטפטף"})
+        self.assertEqual(self.count("alerts"), before)
+
+    def test_several_active_faults_on_the_same_ac_are_allowed(self):
+        auto_id = self.suspect("101-A")
+        res = self.add("caretaker", {"ac_id": "101-A", "description": "גם מטפטף"})
+        self.assertEqual(res.status_code, 201)
+        self.assertNotEqual(res.json()["id"], auto_id)
+        self.assertEqual(self.fault_row(auto_id)["status"], "suspect")
+        self.assertEqual(self.ac_status("101-A"), "faulty")  # יש תקלה פתוחה
+
+    def test_only_caretaker_can_add(self):
+        for username in ("secretary_d", "secretary_h", "secretary_v", "management"):
+            res = self.add(username, {"ac_id": "101-A", "description": "רעש"})
+            self.assertEqual(res.status_code, 403, username)
+            self.assertEqual(res.json()["detail"], "רק אב הבית יכול להוסיף תקלה")
+        self.assertEqual(self.count("faults"), 0)
+        self.assertEqual(self.ac_status("101-A"), "ok")
+
+    def test_login_required(self):
+        res = self.client.post("/api/faults", json={"ac_id": "101-A", "description": "רעש"})
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(self.count("faults"), 0)
+
+    def test_unknown_ac_or_empty_description_returns_400(self):
+        cases = [
+            ({"ac_id": "999-Z", "description": "רעש"}, "המזגן 999-Z לא קיים"),
+            ({"ac_id": "101-A", "description": "   "}, "חסר תיאור"),
+            ({"ac_id": "101-A", "description": ""}, "חסר תיאור"),
+        ]
+        for body, detail in cases:
+            res = self.add("caretaker", body)
+            self.assertEqual(res.status_code, 400, body)
+            self.assertEqual(res.json()["detail"], detail)
+        self.assertEqual(self.count("faults"), 0)
+
+    def test_bad_requests_are_rejected(self):
+        cases = [
+            {"ac_id": "101-A"},
+            {"description": "רעש"},
+            {},
+            {"ac_id": "101-A", "description": "x" * 1001},
+            {"ac_id": "", "description": "רעש"},
+            {"ac_id": "x" * 21, "description": "רעש"},
+            {"ac_id": 101, "description": "רעש"},
+            {"ac_id": "101-A", "description": None},
+            {"ac_id": "101-A", "description": "רעש", "source": "auto"},
+            {"ac_id": "101-A", "description": "רעש", "status": "closed"},
+            {"ac_id": "101-A", "description": "רעש", "kind": "sensor"},
+        ]
+        for body in cases:
+            res = self.add("caretaker", body)
+            self.assertEqual(res.status_code, 422, body)
+        self.assertEqual(self.count("faults"), 0)
+
+    def test_longest_description_is_accepted(self):
+        res = self.add("caretaker", {"ac_id": "101-A", "description": "x" * 1000})
+        self.assertEqual(res.status_code, 201)
+
+    def test_ac_id_is_not_open_to_sql_injection(self):
+        res = self.add("caretaker", {"ac_id": "101-A' OR '1'='1", "description": "רעש"})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(self.count("faults"), 0)
 
 
 if __name__ == "__main__":
