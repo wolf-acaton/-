@@ -6,6 +6,7 @@
 """
 
 import json
+import math
 import re
 
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -16,7 +17,7 @@ from db.database import connect
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
-TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+TIME_PATTERN = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 # BR-04 (חימום מראש) בוטל בחלק א' (החלטה 4): אין חימום אוטומטי, ולכן אי אפשר להפעיל אותו.
 CANCELLED_RULES = {"BR-04"}
@@ -41,11 +42,17 @@ class SettingsError(ValueError):
 # ---------- בדיקת ערכים ----------
 
 def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    """מספר רגיל: לא true/false, ולא NaN או אינסוף (שאי אפשר להחזיר ב-JSON)."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # מספר שלם ענק
+        return False
 
 
 def _check_time(value, label):
-    if not isinstance(value, str) or not TIME_PATTERN.match(value):
+    if not isinstance(value, str) or not TIME_PATTERN.fullmatch(value):
         raise SettingsError(f"{label}: צריך שעה בפורמט HH:MM, למשל 22:00")
 
 
@@ -120,6 +127,7 @@ def _updated_active(rule, is_active):
 def update_rule(conn, code, changes):
     """משנה ערכים ו/או הפעלה של כלל. אם משהו לא תקין, שום דבר לא נשמר."""
     changes = _check_object(changes)
+    conn.execute("BEGIN IMMEDIATE")  # נועל לכתיבה לפני הקריאה, כדי ששני שינויים בו-זמנית לא ימחקו זה את זה
     rule = conn.execute("SELECT * FROM rules WHERE code = ?", (code,)).fetchone()
     if rule is None:
         return None
@@ -177,7 +185,7 @@ def update_setting(conn, key, data):
     if row is None or key not in SETTING_KINDS:
         return None
     value = _check_object(data).get("value")
-    text = _setting_to_db(SETTING_KINDS[key], value, row["description"])
+    text = _setting_to_db(SETTING_KINDS[key], value, row["description"] or key)
     conn.execute("UPDATE settings SET value = ? WHERE key = ?", (text, key))
     return {**dict(row), "value": text}
 

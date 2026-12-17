@@ -240,7 +240,7 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(self.patch_rule("BR-04", {"is_active": False}).status_code, 200)
 
     def test_bad_times_are_rejected(self):
-        for value in ("24:00", "22:60", "9:00", "22", "22:00:00", "", None, 2200):
+        for value in ("24:00", "22:60", "9:00", "22", "22:00:00", "22:00\n", "", None, 2200):
             self.assert_rejected(self.put_setting("closing_time", value))
             self.assert_rejected(self.put_end_time(1, value))
         self.assertEqual(self.setting_in_db("closing_time"), "22:00")
@@ -254,6 +254,18 @@ class TestSettings(unittest.TestCase):
         for value in (0, -1, "0.7", None, True):
             self.assert_rejected(self.put_setting("kwh_price", value))
         self.assertEqual(self.setting_in_db("kwh_price"), "0.64")
+
+    def test_nan_and_infinity_are_rejected(self):
+        headers = {**self.login("caretaker"), "Content-Type": "application/json"}
+        for text in ("NaN", "Infinity", "-Infinity", "1" + "0" * 400):
+            res = self.client.put("/api/settings/kwh_price", content=f'{{"value": {text}}}', headers=headers)
+            self.assert_rejected(res)
+            res = self.client.patch("/api/rules/BR-01", content=f'{{"params": {{"acs": {text}}}}}', headers=headers)
+            self.assert_rejected(res)
+        self.assertEqual(self.setting_in_db("kwh_price"), "0.64")
+        self.assertEqual(self.rule_in_db("BR-01")[0]["acs"], 2)
+        self.assertEqual(self.client.get("/api/settings", headers=headers).status_code, 200)
+        self.assertEqual(self.client.get("/api/rules", headers=headers).status_code, 200)
 
     def test_bad_monitoring_only_is_rejected(self):
         for value in (1, "1", "true", None):
