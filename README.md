@@ -60,6 +60,32 @@ with connect() as conn:
 
 בדיקות: בתיקייה `backend` מריצים `python -m unittest discover -v`.
 
+> אם הטבלאות השתנו (למשל אחרי משיכה מ-main), מריצים שוב `python -m db.seed` כדי לבנות את המסד מחדש.
+
+## יומן החלטות ושעות עבודה
+
+כל פעולה על מזגן נרשמת ביומן עם סיבה כתובה ומקור (החלטה אוטומטית, שינוי בשלט, פקודה מהלוח או מערכת).
+היומן גם סופר את שעות העבודה של כל מזגן, כולל זמן שהודלק בשלט. הקוד נמצא ב-`backend/decision_log.py`.
+
+כך רושמים פעולה מהקוד של השרת (למשל מ"המוח"):
+
+```python
+from db.database import connect
+from decision_log import record_decision
+
+with connect() as conn:
+    record_decision(conn, "101-A", "off", "החדר ריק 15 דקות", source="auto", rule_code="BR-06")
+```
+
+בלי סיבה כתובה אי אפשר לרשום פעולה.
+
+לקריאה מהממשק:
+- `GET /api/decisions` – היומן, מהחדש לישן. אפשר לסנן: `?ac_id=101-A`, `?room_id=101`, `?source=remote`, `?since=2026-12-17`.
+- `GET /api/work-hours` – שעות העבודה של כל המזגנים.
+- `GET /api/acs/101-A/work-hours` – שעות העבודה של מזגן אחד.
+
+כדי לראות דוגמה, בתיקייה `backend`: `python -m db.seed` ואז `python demo_decisions.py`.
+
 ## הרצת הממשק
 
 פותחים טרמינל נוסף בתיקייה `frontend`:

@@ -39,6 +39,8 @@ CREATE TABLE acs (
     status                TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'suspect', 'faulty')),
     work_hours            REAL NOT NULL DEFAULT 0,
     hours_since_cleaning  REAL NOT NULL DEFAULT 0,
+    is_on                 INTEGER NOT NULL DEFAULT 0 CHECK (is_on IN (0, 1)),  -- לפי היומן (אישיו #7)
+    on_since              TEXT,                    -- מתי נדלק, כדי לספור שעות עבודה
     added_at              TEXT NOT NULL            -- ההיסטוריה מתחילה מיום הייבוא
 );
 
@@ -86,8 +88,8 @@ CREATE TABLE decisions (
     id         INTEGER PRIMARY KEY,
     timestamp  TEXT NOT NULL,
     ac_id      TEXT NOT NULL REFERENCES acs(id),
-    action     TEXT NOT NULL,          -- on / off / set / relay_off ...
-    reason     TEXT,
+    action     TEXT NOT NULL CHECK (action IN ('on', 'off', 'set', 'relay_on', 'relay_off')),
+    reason     TEXT NOT NULL CHECK (length(trim(reason)) > 0),   -- תמיד סיבה כתובה (אישיו #7)
     -- חלק א': auto = החלטה אוטומטית, remote = שינוי בשלט, dashboard = פקודה מהלוח, system = המערכת (למשל כיבוי לילה)
     source     TEXT NOT NULL CHECK (source IN ('auto', 'remote', 'dashboard', 'system')),
     rule_code  TEXT REFERENCES rules(code),
