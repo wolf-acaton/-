@@ -17,6 +17,11 @@ IR_ACTIONS = {"on", "off", "set"}
 RELAY_ACTIONS = {"relay_on", "relay_off"}
 EXPECTED_RUNNING = {"on": True, "off": False, "relay_off": False}
 
+# מצב "מעקב בלבד" (אישיו #23, FR-15): לא שולחים פקודות, רק רושמים ביומן "הייתי עושה...".
+# כיבוי הלילה (BR-12) נשלח גם במצב הזה, כרשת ביטחון: כיבוי, ניתוק הקונטקטור וחיבור מחדש בבוקר.
+NIGHT_SHUTOFF_RULE = "BR-12"
+NIGHT_SHUTOFF_ACTIONS = {"off", "relay_off", "relay_on"}
+
 
 class CommandError(ValueError):
     pass
@@ -37,6 +42,17 @@ def transmit(payload):
             return True
     except (urllib.error.URLError, OSError):
         return False
+
+
+def monitoring_only(conn):
+    """האם מצב "מעקב בלבד" פעיל. ההגדרה נקבעת במסך ההגדרות (רק אב הבית משנה)."""
+    row = conn.execute("SELECT value FROM settings WHERE key = 'monitoring_only'").fetchone()
+    return row is not None and row["value"] == "1"
+
+
+def is_night_shutoff(action, rule_code):
+    """פקודה של כיבוי הלילה, שנשלחת גם במצב "מעקב בלבד"."""
+    return rule_code == NIGHT_SHUTOFF_RULE and action in NIGHT_SHUTOFF_ACTIONS
 
 
 def _now(conn):
@@ -76,6 +92,12 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         raise CommandError("בפקודת set צריך טמפרטורה או מצב")
 
     sent_at = _now(conn)
+    if monitoring_only(conn) and not is_night_shutoff(action, rule_code):
+        decision_id = record_decision(conn, ac_id, action, reason, source, rule_code=rule_code,
+                                      user_id=user_id, timestamp=sent_at, would_do=True)
+        return {"command_id": None, "channel": channel, "status": "not_sent", "delivered": False,
+                "monitoring_only": True, "decision_id": decision_id}
+
     decision_id = record_decision(conn, ac_id, action, reason, source, rule_code=rule_code,
                                   user_id=user_id, timestamp=sent_at)
     conn.execute(
@@ -90,7 +112,8 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
     delivered = transmit(_payload(command))
-    return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered}
+    return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
+            "monitoring_only": False, "decision_id": decision_id}
 
 
 def _sensor_states(conn, ac_id, limit):
@@ -106,26 +129,47 @@ def _sensor_states(conn, ac_id, limit):
             for r in rows]
 
 
+def _word(command):
+    return "הדלקה" if EXPECTED_RUNNING[command["action"]] else "כיבוי"
+
+
+def _record_actual_state(conn, command, reason, timestamp):
+    """הפקודה לא בוצעה: היומן חוזר למצב האמיתי של המזגן."""
+    actual = "off" if EXPECTED_RUNNING[command["action"]] else "on"
+    record_decision(conn, command["ac_id"], actual, reason, "system", timestamp=timestamp)
+
+
+def _cancel(conn, command, timestamp):
+    """במצב "מעקב בלבד" לא שולחים שוב פקודה שלא בוצעה (חוץ מכיבוי הלילה)."""
+    conn.execute("UPDATE commands SET status = 'cancelled', checked_at = ? WHERE id = ?",
+                 (timestamp, command["id"]))
+    _record_actual_state(
+        conn, command,
+        f"פקודת ה{_word(command)} לא בוצעה, ולא נשלחה שוב כי המערכת במצב \"מעקב בלבד\"",
+        timestamp,
+    )
+
+
 def _fail(conn, command, timestamp):
     conn.execute("UPDATE commands SET status = 'failed', checked_at = ? WHERE id = ?",
                  (timestamp, command["id"]))
-    word = "הדלקה" if EXPECTED_RUNNING[command["action"]] else "כיבוי"
+    word = _word(command)
     create_alert(
         conn, "command_failed",
         f"המזגן {command['ac_id']} לא הגיב לפקודת {word}, גם אחרי שליחה חוזרת",
         [CARETAKER], ac_id=command["ac_id"], timestamp=timestamp,
     )
-    actual = "off" if EXPECTED_RUNNING[command["action"]] else "on"
-    record_decision(conn, command["ac_id"], actual,
-                    f"הפקודה לא בוצעה: המזגן לא הגיב לפקודת {word}", "system", timestamp=timestamp)
+    _record_actual_state(conn, command, f"הפקודה לא בוצעה: המזגן לא הגיב לפקודת {word}", timestamp)
 
 
 def verify_commands(conn, room_id, timestamp):
     pending = conn.execute(
-        "SELECT c.* FROM commands c JOIN acs a ON a.id = c.ac_id "
+        "SELECT c.*, d.rule_code FROM commands c JOIN acs a ON a.id = c.ac_id "
+        "LEFT JOIN decisions d ON d.id = c.decision_id "
         "WHERE a.room_id = ? AND c.status = 'pending' AND c.sent_at < ? ORDER BY c.id",
         (room_id, timestamp),
     ).fetchall()
+    monitoring = monitoring_only(conn) if pending else False
     results = []
     for command in pending:
         states = _sensor_states(conn, command["ac_id"], 1)
@@ -135,6 +179,9 @@ def verify_commands(conn, room_id, timestamp):
             conn.execute("UPDATE commands SET status = 'verified', checked_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
             results.append((command["id"], "verified"))
+        elif monitoring and not is_night_shutoff(command["action"], command["rule_code"]):
+            _cancel(conn, command, timestamp)
+            results.append((command["id"], "cancelled"))
         elif command["attempts"] < MAX_ATTEMPTS:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))

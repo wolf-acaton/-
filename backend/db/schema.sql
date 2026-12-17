@@ -93,7 +93,9 @@ CREATE TABLE decisions (
     -- חלק א': auto = החלטה אוטומטית, remote = שינוי בשלט, dashboard = פקודה מהלוח, system = המערכת (למשל כיבוי לילה)
     source     TEXT NOT NULL CHECK (source IN ('auto', 'remote', 'dashboard', 'system')),
     rule_code  TEXT REFERENCES rules(code),
-    user_id    INTEGER REFERENCES users(id)
+    user_id    INTEGER REFERENCES users(id),
+    -- מצב "מעקב בלבד" (אישיו #23): 1 = "הייתי עושה...", הפקודה לא נשלחה והמזגן לא השתנה
+    would_do   INTEGER NOT NULL DEFAULT 0 CHECK (would_do IN (0, 1))
 );
 CREATE INDEX idx_decisions_ac_time ON decisions(ac_id, timestamp);
 
@@ -107,8 +109,9 @@ CREATE TABLE commands (
     decision_id  INTEGER REFERENCES decisions(id),
     sent_at      TEXT NOT NULL,
     attempts     INTEGER NOT NULL DEFAULT 1,
+    -- cancelled: לא בוצעה, ולא נשלחה שוב כי עברנו למצב "מעקב בלבד" (אישיו #23)
     status       TEXT NOT NULL DEFAULT 'pending'
-                 CHECK (status IN ('pending', 'verified', 'failed', 'sent', 'replaced')),
+                 CHECK (status IN ('pending', 'verified', 'failed', 'sent', 'replaced', 'cancelled')),
     checked_at   TEXT
 );
 CREATE INDEX idx_commands_ac_status ON commands(ac_id, status);
