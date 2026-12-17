@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>אקלימה – בדיקת עדכון חי</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 1.5rem; background: #f6f8fa; color: #1f2328; }
+  h1 { margin: 0 0 .25rem; }
+  .muted { color: #59636e; font-size: .9rem; }
+  form, .bar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+  input, select, button { font: inherit; padding: .35rem .6rem; }
+  table { border-collapse: collapse; background: #fff; min-width: 640px; }
+  th, td { border: 1px solid #d1d9e0; padding: .35rem .6rem; text-align: right; }
+  th { background: #eef1f4; }
+  tr.flash td { animation: flash 2s ease-out; }
+  @keyframes flash { from { background: #fff3b0; } to { background: #fff; } }
+  .on { color: #1a7f37; font-weight: bold; }
+  .off { color: #59636e; }
+  .bad { color: #cf222e; font-weight: bold; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>בדיקת עדכון חי (אישיו #12)</h1>
+<div class="muted">דף בדיקה לפיתוח. המסך האמיתי של מפת הקומות נבנה באישיו #18.</div>
+
+<form id="login">
+  <input id="username" value="caretaker" placeholder="שם משתמש">
+  <input id="password" value="1234" type="password" placeholder="סיסמה">
+  <button>התחברות</button>
+  <span id="status">לא מחובר</span>
+</form>
+
+<div class="bar">
+  קומה:
+  <select id="floor"><option value="">כל הקומות</option></select>
+  <span class="muted" id="last"></span>
+</div>
+
+<table>
+  <thead>
+    <tr><th>חדר</th><th>נוכחות</th><th>טמפרטורה</th><th>מזגנים</th><th>קריאה אחרונה</th></tr>
+  </thead>
+  <tbody id="rooms"></tbody>
+</table>
+
+<script>
+const rooms = new Map();
+let socket = null;
+
+const statusEl = document.getElementById("status");
+const floorEl = document.getElementById("floor");
+
+function acText(ac) {
+  const state = ac.running ? '<span class="on">דולק</span>' : '<span class="off">כבוי</span>';
+  const fault = ac.status !== "ok" ? ` <span class="bad">(${ac.status === "suspect" ? "חשד" : "תקול"})</span>` : "";
+  const main = ac.is_main ? " ראשי" : "";
+  return `${ac.id}${main}: ${state}${fault}`;
+}
+
+function render(changedId) {
+  const floor = floorEl.value;
+  const body = document.getElementById("rooms");
+  body.innerHTML = "";
+  [...rooms.values()]
+    .filter(r => !floor || String(r.floor) === floor)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .forEach(r => {
+      const tr = document.createElement("tr");
+      if (r.id === changedId) tr.className = "flash";
+      const presence = r.presence === null ? "לא ידוע" : (r.presence ? "יש מישהי" : "ריק");
+      const temp = r.temperature === null ? "–" : `${r.temperature}°`;
+      const stale = r.sensors_stale ? ' <span class="bad">(אין נתונים)</span>' : "";
+      tr.innerHTML = `<td>${r.id}</td><td>${presence}</td><td>${temp}</td>` +
+        `<td>${r.acs.map(acText).join("<br>")}</td><td>${r.last_reading || "–"}${stale}</td>`;
+      body.appendChild(tr);
+    });
+}
+
+function fillFloors() {
+  const floors = [...new Set([...rooms.values()].map(r => r.floor))].sort();
+  floorEl.innerHTML = '<option value="">כל הקומות</option>' +
+    floors.map(f => `<option value="${f}">קומה ${f}</option>`).join("");
+}
+
+function connect(token) {
+  if (socket) socket.close();
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  socket = new WebSocket(`${proto}://${location.host}/api/live?token=${encodeURIComponent(token)}`);
+  socket.onopen = () => { statusEl.textContent = "מחובר ✅"; };
+  socket.onclose = () => { statusEl.textContent = "החיבור נסגר ❌"; };
+  socket.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === "snapshot") {
+      rooms.clear();
+      msg.rooms.forEach(r => rooms.set(r.id, r));
+      fillFloors();
+      render();
+    } else if (msg.type === "room_update") {
+      rooms.set(msg.room.id, msg.room);
+      render(msg.room.id);
+    }
+    document.getElementById("last").textContent =
+      "עדכון אחרון: " + new Date().toLocaleTimeString("he-IL");
+  };
+}
+
+document.getElementById("login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const res = await fetch("/api/login", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value,
+    }),
+  });
+  if (!res.ok) { statusEl.textContent = "שם משתמש או סיסמה שגויים"; return; }
+  const data = await res.json();
+  connect(data.token);
+});
+
+floorEl.addEventListener("change", () => render());
+</script>
+</body>
+</html>
