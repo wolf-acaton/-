@@ -225,3 +225,37 @@ CREATE TABLE closing_exceptions (
     closing_time  TEXT NOT NULL,                   -- "23:30"
     note          TEXT                             -- למשל "מסיבה"
 );
+
+-- כל ניסיון לקבל את מערכת השעות (אישיו #9, FR-03, BR-19a): בבוקר ואז כל 15 דקות.
+-- status: ok = התקבלה ועודכנה, failed = המקור לא זמין או החזיר נתונים לא תקינים (ממשיכים לפי הגרסה האחרונה).
+-- כשעוד לא הוגדר מקור לא נרשם כלום.
+CREATE TABLE timetable_syncs (
+    id         INTEGER PRIMARY KEY,
+    timestamp  TEXT NOT NULL,
+    date       TEXT NOT NULL,                      -- היום שהמערכת שלו התבקשה
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    added      INTEGER NOT NULL DEFAULT 0,
+    changed    INTEGER NOT NULL DEFAULT 0,
+    cancelled  INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו או שנעלמו מהמקור
+    restored   INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו וחזרו
+    skipped    TEXT,                               -- JSON: שורות שלא נקלטו (למשל חדר לא מוכר) וסיבה
+    error      TEXT
+);
+CREATE INDEX idx_timetable_syncs_time ON timetable_syncs(timestamp);
+
+-- תחזית מזג אוויר לפי שעות לבני ברק (אישיו #20, FR-04). נמשכת פעם בשעה.
+-- כשהמשיכה נכשלת נשארת התחזית הקודמת. manual = ערך שהוכנס ידנית להדגמה, המשיכה לא דורסת אותו.
+CREATE TABLE weather_forecast (
+    hour         TEXT PRIMARY KEY,                 -- "2026-12-18T08:00", שעון ישראל
+    temperature  REAL NOT NULL,
+    source       TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'manual')),
+    fetched_at   TEXT NOT NULL
+);
+
+-- כל ניסיון למשוך תחזית (לפי השעון האמיתי), כדי למשוך פעם בשעה ולהראות מתי עודכן לאחרונה.
+CREATE TABLE weather_fetches (
+    id            INTEGER PRIMARY KEY,
+    attempted_at  TEXT NOT NULL,
+    ok            INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    message       TEXT
+);

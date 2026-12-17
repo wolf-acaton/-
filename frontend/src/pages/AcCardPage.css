@@ -1,0 +1,117 @@
+/* מסך כרטיס מזגן (אישיו #35) */
+
+.ac-page h2 {
+  margin-top: 24px;
+}
+
+.ac-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.ac-search input {
+  padding: 6px 8px;
+  font: inherit;
+  width: 12em;
+}
+
+.ac-search button,
+.ac-add-open,
+.ac-edit-open,
+.ac-refresh,
+.ac-form-buttons button {
+  padding: 8px 16px;
+  font: inherit;
+}
+
+.ac-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.ac-summary > div {
+  min-width: 140px;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+}
+
+.ac-summary-label {
+  display: block;
+  font-size: 0.85em;
+  color: #555;
+}
+
+.ac-details {
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+
+.ac-details th,
+.ac-details td {
+  padding: 6px 12px;
+  border-bottom: 1px solid #ddd;
+  text-align: start;
+}
+
+.ac-details th {
+  font-weight: normal;
+  color: #555;
+}
+
+.ac-edit {
+  max-width: 640px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  border: 2px solid #ccc;
+}
+
+.ac-edit h2 {
+  margin-top: 0;
+}
+
+.ac-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ac-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ac-form-grid input,
+.ac-form-grid select {
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.ac-form-grid .ac-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ac-form-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.ac-fault {
+  margin-bottom: 8px;
+}
+
+.ac-fault summary {
+  cursor: pointer;
+}
+
+.ac-refresh {
+  margin-top: 16px;
+}
