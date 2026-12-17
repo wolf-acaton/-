@@ -33,6 +33,28 @@
 #define PIN_RADAR_TX   17    // ESP32 TX2  -> LD2410 RX
 #define PIN_STATUS_LED  2    // on-board LED
 
+// ---------- IR control of the ACs (issue #10) ----------
+// Each AC gets its OWN IR LED on its own pin, placed right in front of that AC's receiver.
+// (IR is like a flashlight: one LED for both ACs would switch both of them together.)
+// <protocol> is the "language" of the AC's remote. Find it with the `learn` command
+// (see README.md): point the real remote at the IR receiver and press any button.
+// <model> is -1 unless `learn` prints a model number.
+// One line per AC: {"<ac id>", <IR LED pin>, "<protocol>", <model>}
+#define AC_IR {                              \
+    {"101-A", 25, "ELECTRA_AC", -1},         \
+    {"101-B", 26, "ELECTRA_AC", -1},         \
+}
+#define PIN_IR_RECEIVER 14   // IR receiver (VS1838B / TSOP38238), only for `learn`
+
+// The server sends commands to this controller here: POST http://<controller IP>:8100/command
+// (the same address and format as the simulator, hardware/simulator).
+#define COMMAND_PORT 8100
+// Optional: if not empty, a command must carry the header  X-Aklima-Token: <this value>
+#define COMMAND_TOKEN ""
+// After a command, send a reading this many seconds later, so the server can see
+// in the sensor next to the AC whether the AC really obeyed (spec 6.6).
+#define VERIFY_DELAY_SEC 180
+
 // ---------- Timing ----------
 #define SEND_INTERVAL_SEC      300  // regular report: every 5 minutes (spec, issue #5)
 #define PRESENCE_STABLE_SEC      5  // presence must stay changed this long before we report it
