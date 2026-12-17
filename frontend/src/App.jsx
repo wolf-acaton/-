@@ -1,22 +1,35 @@
-import { useEffect, useState } from "react";
-
-const API_URL = "http://localhost:8000";
+import { Routes, Route } from "react-router-dom";
+import Layout from "./components/Layout.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import FloorMapPage from "./pages/FloorMapPage.jsx";
+import RoomPage from "./pages/RoomPage.jsx";
+import AlertsPage from "./pages/AlertsPage.jsx";
+import SavingsPage from "./pages/SavingsPage.jsx";
+import FaultsPage from "./pages/FaultsPage.jsx";
+import AcCardPage from "./pages/AcCardPage.jsx";
+import MaintenanceReportPage from "./pages/MaintenanceReportPage.jsx";
+import OverviewPage from "./pages/OverviewPage.jsx";
+import SettingsPage from "./pages/SettingsPage.jsx";
+import UsersPage from "./pages/UsersPage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 export default function App() {
-  const [status, setStatus] = useState("בודקת חיבור לשרת...");
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/health`)
-      .then((res) => res.json())
-      .then((data) => setStatus(data.status === "ok" ? "השרת מחובר ✅" : "תשובה לא צפויה מהשרת"))
-      .catch(() => setStatus("אין חיבור לשרת ❌"));
-  }, []);
-
   return (
-    <main style={{ fontFamily: "Arial, sans-serif", padding: "2rem" }}>
-      <h1>אקלימה</h1>
-      <p>מערכת חכמה לניהול המזגנים בסמינר</p>
-      <p>{status}</p>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<Layout />}>
+        <Route path="/" element={<FloorMapPage />} />
+        <Route path="/rooms/:id" element={<RoomPage />} />
+        <Route path="/alerts" element={<AlertsPage />} />
+        <Route path="/savings" element={<SavingsPage />} />
+        <Route path="/faults" element={<FaultsPage />} />
+        <Route path="/ac/:id" element={<AcCardPage />} />
+        <Route path="/maintenance-report" element={<MaintenanceReportPage />} />
+        <Route path="/overview" element={<OverviewPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
   );
 }

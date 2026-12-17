@@ -1,0 +1,35 @@
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+}
+
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 220px;
+  border-left: 1px solid #ccc;
+  padding: 16px;
+}
+
+.sidebar a {
+  display: block;
+  padding: 6px 0;
+}
+
+.sidebar a.active {
+  font-weight: bold;
+}
+
+.main {
+  flex: 1;
+  padding: 16px 24px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
