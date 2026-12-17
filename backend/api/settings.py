@@ -292,7 +292,7 @@ def create_exception(conn, data):
         raise ExceptionExists(f"כבר יש חריג לתאריך {day.isoformat()}. אפשר לערוך אותו")
     conn.execute("INSERT INTO closing_exceptions (date, closing_time, note) VALUES (?, ?, ?)",
                  (day.isoformat(), closing_time, note))
-    return {"date": day.isoformat(), "closing_time": closing_time, "note": note}
+    return exception_out(_find_exception(conn, day))
 
 
 def update_exception(conn, date_text, data):
@@ -303,7 +303,7 @@ def update_exception(conn, date_text, data):
     _check_not_past(conn, day)
     conn.execute("UPDATE closing_exceptions SET closing_time = ?, note = ? WHERE date = ?",
                  (closing_time, note, day.isoformat()))
-    return {"date": day.isoformat(), "closing_time": closing_time, "note": note}
+    return exception_out(_find_exception(conn, day))
 
 
 def delete_exception(conn, date_text, _data=None):
