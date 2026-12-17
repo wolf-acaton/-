@@ -137,6 +137,25 @@ class TestAlert(CleaningTestBase):
             self.assertEqual(check_cleaning(conn, NOW, room_id="101"), ["101-A"])
             self.assertEqual(check_cleaning(conn, NOW, room_id="201"), ["201-A"])
 
+    def test_only_the_caretaker_gets_it(self):
+        self.set_hours("101-A", 301)
+        self.check("2026-12-17T20:00:00")  # בערב: נשמרת ברשימת "התראות הערב"
+        with connect(self.path) as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT u.username, a.is_evening FROM alerts a JOIN users u ON u.id = a.recipient_user_id "
+                "WHERE a.type = ?", (ALERT_TYPE,))]
+        self.assertEqual(rows, [{"username": "caretaker", "is_evening": 1}])
+
+    def test_threshold_changed_after_the_alert_no_second_alert(self):
+        self.set_hours("101-A", 301)
+        self.check()
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET params = ? WHERE code = 'BR-15'", (json.dumps({"every_work_hours": 400}),))
+        self.assertEqual(self.due_ids(), [])
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET params = ? WHERE code = 'BR-15'", (json.dumps({"every_work_hours": 300}),))
+        self.assertEqual(self.check("2026-12-17T10:00:00"), [])  # עדיין לא נוקה: לא שולחים שוב
+
     def test_no_alert_below_the_threshold(self):
         self.set_hours("101-A", 200)
         self.assertEqual(self.check(), [])
@@ -225,6 +244,23 @@ class TestHoursFromCurrentSensor(CleaningTestBase):
             self.assertEqual(cleaning_list(conn, now="2026-12-17T09:00:00")["acs"], [])
             due = [a["ac_id"] for a in cleaning_list(conn, now="2026-12-17T10:30:00")["acs"]]
         self.assertEqual(due, ["101-A"])
+
+
+class TestDemoData(unittest.TestCase):
+    """בנתוני הדמה כמה מזגנים כבר עברו 300 שעות, כדי שהרשימה לא תהיה ריקה בהדגמה."""
+
+    def test_demo_list_is_not_empty_and_sorted(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            path, _ = seed(Path(tmp) / "test.db", lessons_date="2026-12-17")
+            with connect(path) as conn:
+                acs = cleaning_list(conn, now=NOW)["acs"]
+            self.assertGreater(len(acs), 0)
+            hours = [a["hours_since_cleaning"] for a in acs]
+            self.assertEqual(hours, sorted(hours, reverse=True))
+            self.assertTrue(all(h >= 300 for h in hours))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestApi(CleaningTestBase):
