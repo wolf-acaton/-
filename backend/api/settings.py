@@ -204,6 +204,15 @@ def grade_out(row):
             "day_end_time": row["day_end_time"]}
 
 
+def _record_monitoring_period(conn, active):
+    """שומרת מתי מצב "מעקב בלבד" התחיל ומתי נגמר, בשביל דוח החיסכון (אישיו #31)."""
+    now = current_time(conn).isoformat(timespec="seconds")
+    if not active:
+        conn.execute("UPDATE monitoring_periods SET ended_at = ? WHERE ended_at IS NULL", (now,))
+    elif conn.execute("SELECT 1 FROM monitoring_periods WHERE ended_at IS NULL").fetchone() is None:
+        conn.execute("INSERT INTO monitoring_periods (started_at) VALUES (?)", (now,))
+
+
 def update_setting(conn, key, data):
     row = conn.execute("SELECT * FROM settings WHERE key = ?", (key,)).fetchone()
     if row is None or key not in SETTING_KINDS:
@@ -211,6 +220,8 @@ def update_setting(conn, key, data):
     value = _check_object(data).get("value")
     text = _setting_to_db(SETTING_KINDS[key], value, row["description"] or key)
     conn.execute("UPDATE settings SET value = ? WHERE key = ?", (text, key))
+    if key == "monitoring_only":
+        _record_monitoring_period(conn, value)
     return {**dict(row), "value": text}
 
 

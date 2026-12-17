@@ -75,7 +75,7 @@ def room_state(conn, room, now=None):
 
     acs = []
     for ac in conn.execute(
-        "SELECT id, tag, is_main, status, is_on, can_remote_power, has_current_sensor "
+        "SELECT id, tag, is_main, status, is_on, power_kw, can_remote_power, has_current_sensor "
         "FROM acs WHERE room_id = ? ORDER BY is_main DESC, id",
         (room["id"],),
     ):
@@ -93,6 +93,7 @@ def room_state(conn, room, now=None):
             "running": by_sensors if by_sensors is not None else bool(ac["is_on"]),
             "temp_near_ac": temp_near,
             "current_amps": amps,
+            "power_kw": ac["power_kw"],
             "can_remote_power": bool(ac["can_remote_power"]),
             "power_connected": power_connected(conn, ac, by_sensors, r["timestamp"] if r else None),
         })

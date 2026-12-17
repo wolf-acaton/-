@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiGet } from "../api.js";
 import { useLiveRooms } from "../live.js";
+import { formatIls } from "../money.js";
 import { useAuth } from "../useAuth.jsx";
 import RoomCard, { Legend } from "../components/RoomCard.jsx";
 import "./FloorMapPage.css";
@@ -48,6 +49,24 @@ function useFloors(rooms) {
   return floors;
 }
 
+// המונה החי (אישיו #31, FR-30): כמה ₪ לשעה עולים עכשיו מזגנים בחדרים ריקים, בכל הקומות שמותר לראות.
+function WasteMeter({ floors }) {
+  const sum = (key) => floors.reduce((total, floor) => total + floor[key], 0);
+  const acs = sum("acs_running_in_empty_rooms");
+  return (
+    <p className={acs > 0 ? "waste-meter wasting" : "waste-meter"}>
+      {acs > 0 ? (
+        <>
+          עכשיו מתבזבזים <strong>{formatIls(sum("empty_rooms_cost_per_hour"))} לשעה</strong> על{" "}
+          {acs === 1 ? "מזגן אחד שדולק בחדר ריק" : `${acs} מזגנים שדולקים בחדרים ריקים`}
+        </>
+      ) : (
+        "אין עכשיו מזגנים דולקים בחדרים ריקים"
+      )}
+    </p>
+  );
+}
+
 export default function FloorMapPage() {
   const { token } = useAuth();
   const { rooms, connected } = useLiveRooms(token);
@@ -80,6 +99,7 @@ export default function FloorMapPage() {
       {loading && <p>טוענת...</p>}
       {selected && !loading && (
         <>
+          <WasteMeter floors={floors} />
           {floors.length > 1 && (
             <div className="floor-tabs">
               {floors.map(({ floor }) => (
