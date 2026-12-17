@@ -33,6 +33,9 @@ ACTIONS = {
     "relay_off": "ניתוק הקונטקטור",
 }
 
+# מצב "מעקב בלבד" (אישיו #23): כך מוצגת פעולה שהמערכת הייתה עושה ולא שלחה
+WOULD_DO_PREFIX = "הייתי עושה: "
+
 TURNS_ON = {"on"}
 TURNS_OFF = {"off", "relay_off"}
 
@@ -58,13 +61,25 @@ def _add_hours(conn, ac_id, hours):
     )
 
 
+def _apply_power_change(conn, ac, action, timestamp):
+    """שעות עבודה: מדליקים -> מתחילים לספור. מכבים -> מוסיפים את הזמן שעבר."""
+    if action in TURNS_ON and not ac["is_on"]:
+        conn.execute("UPDATE acs SET is_on = 1, on_since = ? WHERE id = ?", (timestamp, ac["id"]))
+    elif action in TURNS_OFF and ac["is_on"]:
+        if ac["on_since"]:
+            _add_hours(conn, ac["id"], _hours_between(ac["on_since"], timestamp))
+        conn.execute("UPDATE acs SET is_on = 0, on_since = NULL WHERE id = ?", (ac["id"],))
+
+
 def record_decision(conn, ac_id, action, reason, source, rule_code=None, user_id=None,
-                    timestamp=None):
+                    timestamp=None, would_do=False):
     """רושמת פעולה ביומן ומעדכנת את שעות העבודה. מחזירה את מספר השורה ביומן.
 
-    action:  on / off / set / relay_on / relay_off
-    source:  auto / remote / dashboard / system
-    reason:  חובה, טקסט שמסביר למה (למשל "החדר ריק 15 דקות")
+    action:   on / off / set / relay_on / relay_off
+    source:   auto / remote / dashboard / system
+    reason:   חובה, טקסט שמסביר למה (למשל "החדר ריק 15 דקות")
+    would_do: מצב "מעקב בלבד": נרשם "הייתי עושה...", והמזגן ושעות העבודה לא משתנים,
+              כי שום פקודה לא נשלחה.
     """
     if action not in ACTIONS:
         raise DecisionError(f"פעולה לא מוכרת: {action}. אפשר: {', '.join(ACTIONS)}")
@@ -85,18 +100,14 @@ def record_decision(conn, ac_id, action, reason, source, rule_code=None, user_id
         if conn.execute("SELECT 1 FROM rules WHERE code = ?", (rule_code,)).fetchone() is None:
             raise DecisionError(f"אין כלל כזה: {rule_code}")
 
-    # שעות עבודה: מדליקים -> מתחילים לספור. מכבים -> מוסיפים את הזמן שעבר.
-    if action in TURNS_ON and not ac["is_on"]:
-        conn.execute("UPDATE acs SET is_on = 1, on_since = ? WHERE id = ?", (timestamp, ac_id))
-    elif action in TURNS_OFF and ac["is_on"]:
-        if ac["on_since"]:
-            _add_hours(conn, ac_id, _hours_between(ac["on_since"], timestamp))
-        conn.execute("UPDATE acs SET is_on = 0, on_since = NULL WHERE id = ?", (ac_id,))
+    # ב"הייתי עושה..." שום דבר לא קרה למזגן, אז המצב ושעות העבודה לא משתנים.
+    if not would_do:
+        _apply_power_change(conn, ac, action, timestamp)
 
     cur = conn.execute(
-        "INSERT INTO decisions (timestamp, ac_id, action, reason, source, rule_code, user_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (timestamp, ac_id, action, str(reason).strip(), source, rule_code, user_id),
+        "INSERT INTO decisions (timestamp, ac_id, action, reason, source, rule_code, user_id, would_do) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (timestamp, ac_id, action, str(reason).strip(), source, rule_code, user_id, int(bool(would_do))),
     )
     return cur.lastrowid
 
@@ -121,7 +132,7 @@ def get_decisions(conn, ac_id=None, room_id=None, source=None, since=None, until
     """היומן, מהחדש לישן. כל הסינונים לא חובה. grade_id: רק חדרים של השנתון (למזכירה)."""
     sql = (
         "SELECT d.id, d.timestamp, d.ac_id, a.room_id, d.action, d.reason, d.source, "
-        "d.rule_code, d.user_id, u.name AS user_name "
+        "d.rule_code, d.user_id, d.would_do, u.name AS user_name "
         "FROM decisions d JOIN acs a ON a.id = d.ac_id JOIN rooms r ON r.id = a.room_id "
         "LEFT JOIN users u ON u.id = d.user_id "
         "WHERE 1 = 1"
@@ -144,7 +155,8 @@ def get_decisions(conn, ac_id=None, room_id=None, source=None, since=None, until
     result = []
     for r in rows:
         item = dict(r)
-        item["action_text"] = ACTIONS[r["action"]]
+        item["would_do"] = bool(r["would_do"])
+        item["action_text"] = (WOULD_DO_PREFIX if item["would_do"] else "") + ACTIONS[r["action"]]
         item["source_text"] = SOURCES[r["source"]]
         result.append(item)
     return result
