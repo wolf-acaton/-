@@ -176,7 +176,7 @@ CREATE INDEX idx_fault_history_fault ON fault_status_history(fault_id, id);
 CREATE TABLE repairs (
     id          INTEGER PRIMARY KEY,
     fault_id    INTEGER NOT NULL REFERENCES faults(id),
-    ac_id       TEXT NOT NULL REFERENCES acs(id),
+    ac_id       TEXT REFERENCES acs(id),           -- ריק בתיקון של חיישן חדר
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
