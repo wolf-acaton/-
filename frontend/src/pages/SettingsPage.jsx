@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../api.js";
+import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
 import { PARAM_LABELS, REFERENCE_LABELS } from "../settingsLabels.js";
 
@@ -10,12 +11,6 @@ const PARTS = [
   { part: "A", title: "כללי חלק א' – חיסכון בחשמל" },
   { part: "B", title: "כללי חלק ב' – תחזוקה" },
 ];
-
-function errorText(error) {
-  if (!error.status) return "השרת לא זמין. כדאי לנסות שוב בעוד רגע";
-  if (error.status >= 500) return "שגיאה בשרת. כדאי לנסות שוב";
-  return error.message; // ההודעה בעברית מהשרת
-}
 
 // איזה שדה מתאים לערך: לפי הערך השמור (ריק = מספר שעוד לא מולא)
 function kindOf(value) {

@@ -1,0 +1,82 @@
+.fault-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 16px;
+}
+
+.faults-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.faults-table th,
+.faults-table td {
+  border-bottom: 1px solid #ddd;
+  padding: 8px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.fault-description {
+  overflow-wrap: anywhere;
+}
+
+/* תקלה שלא טופלה בזמן (BR-20) */
+.fault-overdue {
+  background: #ffe3bf;
+}
+
+.fault-overdue-text {
+  font-weight: bold;
+}
+
+.fault-status {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #ddd;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.fault-suspect {
+  background: #ffec99;
+}
+
+.fault-open {
+  background: #b00020;
+  color: #fff;
+}
+
+.fault-in_progress {
+  background: #bfdcff;
+}
+
+.fault-fixed_testing {
+  background: #c9ecd0;
+}
+
+.fault-actions button {
+  margin: 0 0 4px 4px;
+}
+
+.repair-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+}
+
+.repair-form label {
+  display: flex;
+  flex-direction: column;
+}
+
+.repair-work {
+  flex: 1 1 240px;
+}
+
+/* התג של המזגן (AC-101-1) נשאר בשורה אחת */
+.faults-table bdi {
+  white-space: nowrap;
+}

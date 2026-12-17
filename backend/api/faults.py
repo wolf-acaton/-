@@ -6,6 +6,8 @@
 - הנהלה: רואה את כל התקלות, לקריאה בלבד.
 """
 
+import datetime
+from contextlib import contextmanager
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,6 +18,7 @@ from auth.permissions import CARETAKER, MANAGEMENT, SECRETARY
 from db.database import connect
 from faults import (
     MAX_NOTE,
+    TRANSITIONS,
     USER_ACTIONS,
     FaultError,
     FaultNotFound,
@@ -26,6 +29,7 @@ from faults import (
     get_fault,
     get_history,
     list_faults,
+    record_repair,
 )
 
 router = APIRouter(prefix="/api/faults", tags=["faults"])
@@ -46,8 +50,28 @@ def _grade_filter(user):
 
 
 def _with_actions(fault, user):
-    actions = allowed_actions(fault, user) if user["role"] == CARETAKER else []
-    return {**fault, "actions": actions, "can_edit": user["role"] == CARETAKER}
+    can_edit = user["role"] == CARETAKER
+    return {
+        **fault,
+        "actions": allowed_actions(fault, user) if can_edit else [],
+        "can_repair": can_edit and fault["status"] in TRANSITIONS["mark_fixed"]["from"],
+        "can_edit": can_edit,
+    }
+
+
+@contextmanager
+def _http_errors():
+    """הופכת שגיאות של faults.py לתשובות של השרת, עם ההודעה בעברית."""
+    try:
+        yield
+    except FaultNotFound:
+        raise HTTPException(status_code=404, detail="התקלה לא נמצאה") from None
+    except FaultPermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None
+    except FaultTransitionError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    except FaultError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 class ActionRequest(BaseModel):
@@ -55,6 +79,15 @@ class ActionRequest(BaseModel):
 
     action: ActionName
     note: str | None = Field(default=None, max_length=MAX_NOTE)
+
+
+class RepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    work_done: str
+    cost: float | None = None
+    technician: str | None = None
+    date: datetime.date | None = None  # ברירת מחדל: היום
 
 
 @router.get("")
@@ -92,16 +125,17 @@ def post_action(fault_id: int, body: ActionRequest, user=Depends(get_current_use
     """אב הבית משנה סטטוס: confirm (מאשר תקלה), false_alarm (התראת שווא), start_work (בטיפול)."""
     if user["role"] != CARETAKER:
         raise HTTPException(status_code=403, detail="רק אב הבית יכול לשנות סטטוס של תקלה")
-    try:
-        with connect() as conn:
-            fault = apply_action(conn, fault_id, body.action, user=user, note=body.note)
-            history = get_history(conn, fault_id)
-    except FaultNotFound:
-        raise HTTPException(status_code=404, detail="התקלה לא נמצאה") from None
-    except FaultPermissionError as e:
-        raise HTTPException(status_code=403, detail=str(e)) from None
-    except FaultTransitionError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from None
-    except FaultError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    with _http_errors(), connect() as conn:
+        fault = apply_action(conn, fault_id, body.action, user=user, note=body.note)
+        history = get_history(conn, fault_id)
+    return {**_with_actions(fault, user), "history": history}
+
+
+@router.post("/{fault_id}/repairs")
+def post_repair(fault_id: int, body: RepairRequest, user=Depends(get_current_user)):
+    """אב הבית רושם תיקון, והתקלה עוברת ל"תוקן ובבדיקה" (אישיו #27)."""
+    with _http_errors(), connect() as conn:
+        fault = record_repair(conn, fault_id, user=user, work_done=body.work_done, cost=body.cost,
+                              technician=body.technician, repair_date=body.date)
+        history = get_history(conn, fault_id)
     return {**_with_actions(fault, user), "history": history}

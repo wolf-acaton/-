@@ -23,7 +23,9 @@
     apply_action(conn, fault_id, "fix_failed", note="הטמפרטורה לא ירדה")   # מערכת: בלי user
 """
 
-from datetime import datetime
+import json
+import math
+from datetime import date, datetime, timedelta
 
 from alerts import CARETAKER as ALERT_CARETAKER
 from alerts import GRADE_SECRETARY as ALERT_GRADE_SECRETARY
@@ -51,6 +53,9 @@ SOURCES = ("auto", "caretaker")
 MAX_DESCRIPTION = 1000
 MAX_NOTE = 500
 MAX_SENSOR = 50
+MAX_TECHNICIAN = 100
+
+OVERDUE_RULE = "BR-20b"  # אחרי כמה זמן תקלה שלא טופלה מסומנת בכתום
 
 FIX_FAILED_NOTE = "התיקון לא הצליח"
 
@@ -71,7 +76,7 @@ TRANSITIONS = {
 }
 
 # הפעולות שאב הבית יכול לשלוח מהממשק דרך /api/faults/{id}/actions.
-# mark_fixed / fix_verified / fix_failed נעשות דרך רישום התיקון והבדיקה האוטומטית (#45).
+# mark_fixed נעשית דרך רישום תיקון (record_repair), ו-fix_verified / fix_failed דרך הבדיקה האוטומטית (#45).
 USER_ACTIONS = ("confirm", "false_alarm", "start_work")
 
 
@@ -304,6 +309,29 @@ def apply_action(conn, fault_id, action, user=None, note=None, notify=True, time
     return get_fault(conn, fault_id)
 
 
+def record_repair(conn, fault_id, user, work_done, cost=None, technician=None, repair_date=None):
+    """אב הבית רושם תיקון, והתקלה עוברת ל"תוקן ובבדיקה". מחזירה את התקלה אחרי השינוי.
+
+    הבדיקה האוטומטית בהפעלה הבאה, שסוגרת או פותחת מחדש את התקלה, היא באישיו #45.
+    """
+    if _actor(user) != "caretaker":
+        raise FaultPermissionError("רק אב הבית יכול לרשום תיקון")
+    work_done = _clean_text(work_done, "תיאור התיקון", MAX_NOTE, required=True)
+    technician = _clean_text(technician, "שם הטכנאי", MAX_TECHNICIAN, required=False)
+    if cost is not None and (not math.isfinite(cost) or cost < 0):
+        raise FaultError("העלות צריכה להיות מספר חיובי או אפס")
+    repair_date = repair_date or date.today()
+    if repair_date > date.today():
+        raise FaultError("תאריך התיקון לא יכול להיות בעתיד")
+
+    fault = apply_action(conn, fault_id, "mark_fixed", user=user, note=work_done)
+    conn.execute(
+        "INSERT INTO repairs (fault_id, ac_id, work_done, cost, technician, date) VALUES (?, ?, ?, ?, ?, ?)",
+        (fault_id, fault["ac_id"], work_done, cost, technician, repair_date.isoformat()),
+    )
+    return fault
+
+
 def _grade_clause(grade_id):
     """מזכירה רואה רק חדרים של השנתון שלה (בלי חדרי מחשבים). None = בלי הגבלה."""
     if grade_id is None:
@@ -318,8 +346,38 @@ FAULT_COLUMNS = (
 FAULT_FROM = "FROM faults f JOIN rooms r ON r.id = f.room_id LEFT JOIN acs a ON a.id = f.ac_id"
 
 
+def _overdue_before(conn):
+    """הזמנים שתקלה שלא עודכנה מאז נחשבת "לא טופלה" (BR-20): (לחשד, לפתוחה או בטיפול).
+
+    הערכים מהכלל, כדי שאב הבית יוכל לשנות אותם. כשהכלל כבוי שום תקלה לא מסומנת.
+    """
+    rule = conn.execute("SELECT params FROM rules WHERE code = ? AND is_active = 1", (OVERDUE_RULE,)).fetchone()
+    if rule is None:
+        return "", ""
+    params = json.loads(rule["params"])
+
+    def before(**delta):
+        try:
+            return (datetime.now() - timedelta(**delta)).isoformat(timespec="seconds")
+        except OverflowError:  # מספר ענק בכלל = אף פעם
+            return ""
+
+    return before(hours=params["suspect_hours"]), before(days=params["open_days"])
+
+
+def _select_faults(conn):
+    """תחילת השאילתה והפרמטרים שלה. overdue = לא טופלה בזמן, ומסומנת בכתום."""
+    sql = (
+        f"SELECT {FAULT_COLUMNS}, "
+        "((f.status = 'suspect' AND f.updated_at <= ?) "
+        f"OR (f.status IN ('open', 'in_progress') AND f.updated_at <= ?)) AS overdue {FAULT_FROM}"
+    )
+    return sql, list(_overdue_before(conn))
+
+
 def _fault_out(row):
     fault = dict(row)
+    fault["overdue"] = bool(fault["overdue"])
     fault["reopened"] = bool(fault["reopened"])
     fault["status_label"] = STATUS_LABELS[fault["status"]]
     return fault
@@ -328,8 +386,8 @@ def _fault_out(row):
 def get_fault(conn, fault_id, grade_id=None):
     """תקלה אחת, או None אם היא לא קיימת (או לא בשנתון של grade_id)."""
     extra, params = _grade_clause(grade_id)
-    row = conn.execute(f"SELECT {FAULT_COLUMNS} {FAULT_FROM} WHERE f.id = ?{extra}",
-                       [fault_id, *params]).fetchone()
+    select, select_params = _select_faults(conn)
+    row = conn.execute(f"{select} WHERE f.id = ?{extra}", [*select_params, fault_id, *params]).fetchone()
     return _fault_out(row) if row else None
 
 
@@ -343,9 +401,10 @@ def get_history(conn, fault_id):
 
 def list_faults(conn, grade_id=None, status=None, kind=None, room_id=None, ac_id=None,
                 include_closed=False, limit=200):
-    """רשימת התקלות: הפעילות לפי סדר הטיפול (חשד, פתוחה, בטיפול, בבדיקה), ובכל סטטוס מהחדשה לישנה."""
-    sql = f"SELECT {FAULT_COLUMNS} {FAULT_FROM} WHERE 1 = 1"
-    params = []
+    """רשימת התקלות: קודם אלה שלא טופלו בזמן (overdue), ואחר כך לפי סדר הטיפול
+    (חשד, פתוחה, בטיפול, בבדיקה), ובכל סטטוס מהחדשה לישנה."""
+    sql, params = _select_faults(conn)
+    sql += " WHERE 1 = 1"
     extra, extra_params = _grade_clause(grade_id)
     sql += extra
     params += extra_params
@@ -368,6 +427,6 @@ def list_faults(conn, grade_id=None, status=None, kind=None, room_id=None, ac_id
         sql += " AND f.ac_id = ?"
         params.append(ac_id)
     order = " ".join(f"WHEN '{s}' THEN {i}" for i, s in enumerate(STATUSES))  # קבועים מהקוד, לא קלט
-    sql += f" ORDER BY CASE f.status {order} END, f.updated_at DESC, f.id DESC LIMIT ?"
+    sql += f" ORDER BY overdue DESC, CASE f.status {order} END, f.updated_at DESC, f.id DESC LIMIT ?"
     params.append(limit)
     return [_fault_out(r) for r in conn.execute(sql, params)]
