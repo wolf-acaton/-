@@ -101,3 +101,67 @@ body {
 .saved {
   color: #1b7f3b;
 }
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bell {
+  position: relative;
+  font-size: 1.4em;
+  text-decoration: none;
+}
+
+.bell-count {
+  position: absolute;
+  top: -6px;
+  left: -10px;
+  background: #b00020;
+  color: #fff;
+  border-radius: 10px;
+  padding: 0 6px;
+  font-size: 0.55em;
+}
+
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.popup {
+  background: #fff;
+  padding: 24px;
+  min-width: 320px;
+  max-width: 480px;
+  border-radius: 8px;
+}
+
+.popup-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.popup-buttons button {
+  padding: 8px 16px;
+}
+
+.countdown {
+  font-size: 1.1em;
+}
+
+.note {
+  color: #666;
+  font-size: 0.9em;
+}
+
+tr.unread td {
+  font-weight: bold;
+}
