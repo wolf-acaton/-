@@ -11,6 +11,7 @@ from empty_room import run_empty_room
 from db.database import connect
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
+from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
 from timetable import run_timetable_sync
 
@@ -44,10 +45,12 @@ def receive_readings(message: RoomMessage):
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
+            sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
-            "empty_room": empty_room, "timetable": timetable, "precooling": precooling}
+            "empty_room": empty_room, "timetable": timetable, "precooling": precooling,
+            "sensor_faults": sensor_faults}
 
 
 @router.get("/status")
