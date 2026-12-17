@@ -7,6 +7,9 @@ GRADE_SECRETARY = "grade_secretary"
 MANAGEMENT = "management"
 TARGETS = {CARETAKER, GRADE_SECRETARY, MANAGEMENT}
 
+EMPTY_ROOM = "empty_room"
+EMPTY_ROOM_MINUTES_TO_OFF = 10
+
 
 class AlertError(ValueError):
     pass
@@ -122,3 +125,12 @@ def mark_read(conn, alert_id, user_id):
         "UPDATE alerts SET is_read = 1 WHERE id = ? AND recipient_user_id = ?", (alert_id, user_id)
     )
     return cur.rowcount == 1
+
+
+def same_event_ids(conn, alert):
+    rows = conn.execute(
+        "SELECT id FROM alerts WHERE timestamp = ? AND type = ? AND message = ? "
+        "AND room_id IS ? AND ac_id IS ?",
+        (alert["timestamp"], alert["type"], alert["message"], alert["room_id"], alert["ac_id"]),
+    ).fetchall()
+    return [r["id"] for r in rows]

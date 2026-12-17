@@ -1,0 +1,116 @@
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { apiGet, apiPost } from "./api.js";
+import { liveUrl } from "./live.js";
+
+export const ALERT_LABELS = {
+  empty_room: "חדר ריק",
+  command_failed: "פקודה לא בוצעה",
+  fault_suspect: "חשד לתקלה",
+  sensor_fault: "תקלת חיישן",
+  fault_closed: "תקלה נסגרה",
+};
+
+export function alertLabel(type) {
+  return ALERT_LABELS[type] || "התראה";
+}
+
+const AlertsContext = createContext(null);
+
+export function AlertsProvider({ token, children }) {
+  const [unread, setUnread] = useState(0);
+  const [popups, setPopups] = useState([]);
+  const [version, setVersion] = useState(0);
+
+  const refreshUnread = useCallback(() => {
+    apiGet("/api/alerts/unread-count")
+      .then((data) => setUnread(data.unread))
+      .catch(() => {});
+  }, []);
+
+  const changed = useCallback(() => {
+    refreshUnread();
+    setVersion((v) => v + 1);
+  }, [refreshUnread]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    refreshUnread();
+    let socket;
+    let retry;
+    let stopped = false;
+
+    function open() {
+      socket = new WebSocket(liveUrl(token));
+      socket.onclose = () => {
+        if (!stopped) retry = setTimeout(open, 3000);
+      };
+      socket.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "alert") {
+          setPopups((prev) => [...prev, { ...msg.alert, shownAt: Date.now() }]);
+          changed();
+        }
+      };
+    }
+
+    open();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      if (socket) socket.close();
+    };
+  }, [token, refreshUnread, changed]);
+
+  const closePopup = useCallback(
+    async (alertId) => {
+      setPopups((prev) => prev.filter((a) => a.id !== alertId));
+      await apiPost(`/api/alerts/${alertId}/read`, {}).catch(() => {});
+      changed();
+    },
+    [changed],
+  );
+
+  const respond = useCallback(
+    async (alertId, choice) => {
+      const result = await apiPost(`/api/alerts/${alertId}/respond`, { choice });
+      setPopups((prev) => prev.filter((a) => a.id !== alertId));
+      changed();
+      return result;
+    },
+    [changed],
+  );
+
+  const markRead = useCallback(
+    async (alertId) => {
+      await apiPost(`/api/alerts/${alertId}/read`, {});
+      changed();
+    },
+    [changed],
+  );
+
+  const value = { unread, popups, version, closePopup, respond, markRead };
+  return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>;
+}
+
+export function useAlerts() {
+  return useContext(AlertsContext);
+}
+
+export function playAlertSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35].forEach((start) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.2, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + 0.3);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + 0.3);
+    });
+    setTimeout(() => ctx.close(), 1000);
+  } catch {
+    return;
+  }
+}
