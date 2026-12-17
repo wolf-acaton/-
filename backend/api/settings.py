@@ -22,7 +22,7 @@ TIME_PATTERN = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 # BR-04 (חימום מראש) בוטל בחלק א' (החלטה 4): אין חימום אוטומטי, ולכן אי אפשר להפעיל אותו.
 CANCELLED_RULES = {"BR-04"}
 # ערכים שמפנים למקום אחר (להגדרה, לטבלת השנתונים, לסוף השיעור) ולא משתנים במסך הכללים.
-READ_ONLY_PARAMS = {"setting", "from", "valid_until"}
+READ_ONLY_PARAMS = {"setting", "reconnect_at", "from", "valid_until"}
 # מחיר מזגן חדש: שאלה פתוחה באפיון, לכן מותר להשאיר ריק.
 NULLABLE_PARAMS = {"new_ac_price"}
 

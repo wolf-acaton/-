@@ -78,7 +78,7 @@ class TestSettings(unittest.TestCase):
             self.assertTrue(rules["BR-02"]["is_active"])
             self.assertTrue(rules["BR-04"]["is_cancelled"])
             self.assertEqual(rules["BR-14"]["part"], "B")
-            self.assertEqual(rules["BR-12"]["read_only"], ["setting"])
+            self.assertEqual(rules["BR-12"]["read_only"], ["reconnect_at", "setting"])
             self.assertEqual(rules["BR-02"]["read_only"], [])
 
     def test_every_role_can_read_settings_and_grades(self):
@@ -148,9 +148,7 @@ class TestSettings(unittest.TestCase):
 
     def test_caretaker_changes_boolean_and_time_params(self):
         self.assertEqual(self.patch_rule("BR-07", {"params": {"only_after_system_off": False}}).status_code, 200)
-        self.assertEqual(self.patch_rule("BR-12", {"params": {"reconnect_at": "05:30"}}).status_code, 200)
         self.assertIs(self.rule_in_db("BR-07")[0]["only_after_system_off"], False)
-        self.assertEqual(self.rule_in_db("BR-12")[0]["reconnect_at"], "05:30")
 
     def test_new_ac_price_can_be_set_and_cleared(self):
         self.assertEqual(self.patch_rule("BR-16", {"params": {"new_ac_price": 3500}}).status_code, 200)
@@ -159,7 +157,7 @@ class TestSettings(unittest.TestCase):
         self.assertIsNone(self.rule_in_db("BR-16")[0]["new_ac_price"])
 
     def test_unchanged_read_only_param_can_be_sent_back(self):
-        res = self.patch_rule("BR-12", {"params": {"setting": "closing_time", "reconnect_at": "06:30"}})
+        res = self.patch_rule("BR-12", {"params": {"setting": "closing_time", "reconnect_at": "night_reconnect_time"}})
         self.assertEqual(res.status_code, 200, res.text)
 
     def test_caretaker_changes_closing_time(self):
@@ -167,6 +165,11 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         self.assertEqual(res.json()["value"], "21:30")
         self.assertEqual(self.setting_in_db("closing_time"), "21:30")
+
+    def test_caretaker_changes_reconnect_time(self):
+        res = self.put_setting("night_reconnect_time", "05:30")
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(self.setting_in_db("night_reconnect_time"), "05:30")
 
     def test_caretaker_changes_kwh_price(self):
         res = self.put_setting("kwh_price", 0.7)
@@ -224,15 +227,16 @@ class TestSettings(unittest.TestCase):
 
     def test_bad_param_types_by_kind(self):
         self.assert_rejected(self.patch_rule("BR-07", {"params": {"only_after_system_off": 1}}))
-        self.assert_rejected(self.patch_rule("BR-12", {"params": {"reconnect_at": "25:00"}}))
         self.assert_rejected(self.patch_rule("BR-16", {"params": {"new_ac_price": 0}}))
         self.assert_rejected(self.patch_rule("BR-16", {"params": {"new_ac_price": "3500"}}))
 
     def test_read_only_params_cannot_change(self):
         self.assert_rejected(self.patch_rule("BR-12", {"params": {"setting": "kwh_price"}}))
+        self.assert_rejected(self.patch_rule("BR-12", {"params": {"reconnect_at": "05:30"}}))
         self.assert_rejected(self.patch_rule("BR-20a", {"params": {"from": "14:00"}}))
         self.assert_rejected(self.patch_rule("BR-21", {"params": {"valid_until": "end_of_day"}}))
         self.assertEqual(self.rule_in_db("BR-12")[0]["setting"], "closing_time")
+        self.assertEqual(self.rule_in_db("BR-12")[0]["reconnect_at"], "night_reconnect_time")
 
     def test_cancelled_rule_cannot_be_turned_on(self):
         res = self.patch_rule("BR-04", {"is_active": True})
