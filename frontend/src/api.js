@@ -57,3 +57,7 @@ export function apiPut(path, body) {
 export function apiPatch(path, body) {
   return sendJson("PATCH", path, body);
 }
+
+export function apiDelete(path) {
+  return request(path, { method: "DELETE" });
+}
