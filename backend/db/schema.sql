@@ -225,3 +225,20 @@ CREATE TABLE closing_exceptions (
     closing_time  TEXT NOT NULL,                   -- "23:30"
     note          TEXT                             -- למשל "מסיבה"
 );
+
+-- כל ניסיון לקבל את מערכת השעות (אישיו #9, FR-03, BR-19a): בבוקר ואז כל 15 דקות.
+-- status: ok = התקבלה ועודכנה, failed = המקור לא זמין או החזיר נתונים לא תקינים (ממשיכים לפי הגרסה האחרונה).
+-- כשעוד לא הוגדר מקור לא נרשם כלום.
+CREATE TABLE timetable_syncs (
+    id         INTEGER PRIMARY KEY,
+    timestamp  TEXT NOT NULL,
+    date       TEXT NOT NULL,                      -- היום שהמערכת שלו התבקשה
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    added      INTEGER NOT NULL DEFAULT 0,
+    changed    INTEGER NOT NULL DEFAULT 0,
+    cancelled  INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו או שנעלמו מהמקור
+    restored   INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו וחזרו
+    skipped    TEXT,                               -- JSON: שורות שלא נקלטו (למשל חדר לא מוכר) וסיבה
+    error      TEXT
+);
+CREATE INDEX idx_timetable_syncs_time ON timetable_syncs(timestamp);

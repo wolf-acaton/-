@@ -10,6 +10,7 @@ from computer_room_protection import run_computer_room_protection
 from db.database import connect
 from night_shutdown import run_night_shutdown
 from sensor_readings import ReadingError, controllers_status, save_message
+from timetable import run_timetable_sync
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
 
@@ -35,12 +36,14 @@ def receive_readings(message: RoomMessage):
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
+            timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
             checks = process_reading(conn, message.room_id, message.timestamp)
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection}
+    return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
+            "timetable": timetable}
 
 
 @router.get("/status")
