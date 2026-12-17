@@ -1,7 +1,7 @@
 """הדגמה של דוח החיסכון והמונה החי (אישיו #31): שבוע "מעקב בלבד" ושבוע אחריו, בקומה 1.
 
 מהתיקייה backend:
-    python -m db.seed
+    python -m db.seed --demo
     python demo_savings.py
 
 הנתונים מומצאים. כדי לחזור למסד נקי מריצים שוב python -m db.seed.

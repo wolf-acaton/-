@@ -7,7 +7,7 @@ import { errorText } from "../errorText.js";
 import { useLiveRooms } from "../live.js";
 import { useAuth } from "../useAuth.jsx";
 import AcControl from "../components/AcControl.jsx";
-import { Mark, presenceText, temperatureText } from "../components/RoomCard.jsx";
+import { Mark, presenceText, roomTitle, temperatureText } from "../components/RoomCard.jsx";
 import "./FloorMapPage.css"; // הסימונים המשותפים עם המפה
 import "./RoomPage.css";
 
@@ -130,7 +130,7 @@ function Room({ id }) {
     <div>
       <Link to={`/?floor=${room.floor}`}>חזרה למפת הקומות</Link>
       <h1>
-        חדר {room.id} – קומה {room.floor}
+        {roomTitle(room)} – קומה {room.floor}
       </h1>
       {!connected && (
         <p className="no-live" role="status">

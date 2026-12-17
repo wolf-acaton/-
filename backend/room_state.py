@@ -75,7 +75,7 @@ def room_state(conn, room, now=None):
 
     acs = []
     for ac in conn.execute(
-        "SELECT id, tag, is_main, status, is_on, power_kw, can_remote_power, has_current_sensor "
+        "SELECT id, tag, is_main, status, is_on, power_kw, can_remote_power, has_current_sensor, needs_check "
         "FROM acs WHERE room_id = ? ORDER BY is_main DESC, id",
         (room["id"],),
     ):
@@ -86,7 +86,8 @@ def room_state(conn, room, now=None):
         acs.append({
             "id": ac["id"],
             "tag": ac["tag"],
-            "is_main": bool(ac["is_main"]),
+            "is_main": None if ac["is_main"] is None else bool(ac["is_main"]),  # None = עוד לא נקבע
+            "needs_check": bool(ac["needs_check"]),  # חסרים פרטים בסקר או "לבדוק"
             "status": ac["status"],                 # ok / suspect / faulty
             "is_on": bool(ac["is_on"]),             # לפי היומן
             "running_by_sensors": by_sensors,       # לפי החיישנים (None = לא ידוע)
@@ -100,6 +101,7 @@ def room_state(conn, room, now=None):
 
     return {
         "id": room["id"],
+        "name": room["name"],                       # לחדר בלי מספר ("תפוח"); אחרת None
         "floor": room["floor"],
         "grade_id": room["grade_id"],
         "is_computer_room": bool(room["is_computer_room"]),
