@@ -1,0 +1,170 @@
+-- מסד הנתונים של אקלימה (אישיו #2)
+-- הטבלאות לפי סעיף 6.3 באפיון, כולל התוספות של חלק א'.
+-- כל הזמנים נשמרים כטקסט בפורמט ISO:  "2026-12-17T09:05:00", תאריך "2026-12-17", שעה "13:30".
+
+PRAGMA foreign_keys = ON;
+
+-- שנתון: שעת סיום הלימודים והמזכירה שלו (חלק א': תחילת הערב, BR-20)
+CREATE TABLE grades (
+    id              INTEGER PRIMARY KEY,
+    name            TEXT NOT NULL UNIQUE,          -- ד׳ / ה׳ / ו׳
+    floor           INTEGER NOT NULL,
+    day_end_time    TEXT NOT NULL,                 -- "13:30"
+    secretary_id    INTEGER REFERENCES users(id)
+);
+
+-- חדר
+CREATE TABLE rooms (
+    id                TEXT PRIMARY KEY,            -- "101" (קומה + מספר), כמו בסימולטור
+    floor             INTEGER NOT NULL,
+    grade_id          INTEGER REFERENCES grades(id),   -- NULL בחדרי מחשבים
+    is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1))
+);
+
+-- מזגן
+CREATE TABLE acs (
+    id                    TEXT PRIMARY KEY,        -- "101-A", כמו בסימולטור ובהודעות החיישנים
+    tag                   TEXT NOT NULL UNIQUE,    -- התג שעל המדבקה: "AC-101-1"
+    room_id               TEXT NOT NULL REFERENCES rooms(id),
+    position_in_room      TEXT,                    -- "קיר חלונות" וכו'
+    manufacturer          TEXT,
+    model                 TEXT,
+    year                  INTEGER,
+    is_new                INTEGER NOT NULL DEFAULT 0 CHECK (is_new IN (0, 1)),
+    power_kw              REAL,
+    control_method        TEXT NOT NULL DEFAULT 'ir' CHECK (control_method IN ('ir', 'ir_relay')),
+    can_remote_power      INTEGER NOT NULL DEFAULT 0 CHECK (can_remote_power IN (0, 1)),  -- הפעלה וכיבוי מרחוק דרך קונטקטור
+    has_current_sensor    INTEGER NOT NULL DEFAULT 0 CHECK (has_current_sensor IN (0, 1)),
+    is_main               INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1)),   -- חלק א': ראשי או משני
+    status                TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'suspect', 'faulty')),
+    work_hours            REAL NOT NULL DEFAULT 0,
+    hours_since_cleaning  REAL NOT NULL DEFAULT 0,
+    added_at              TEXT NOT NULL            -- ההיסטוריה מתחילה מיום הייבוא
+);
+
+-- שיעור (מתקבל ממערכת השעות)
+CREATE TABLE lessons (
+    id            INTEGER PRIMARY KEY,
+    room_id       TEXT NOT NULL REFERENCES rooms(id),
+    date          TEXT NOT NULL,
+    start_time    TEXT NOT NULL,
+    end_time      TEXT NOT NULL,
+    subject       TEXT,
+    is_cancelled  INTEGER NOT NULL DEFAULT 0 CHECK (is_cancelled IN (0, 1))
+);
+CREATE INDEX idx_lessons_room_date ON lessons(room_id, date);
+
+-- משתמש
+CREATE TABLE users (
+    id             INTEGER PRIMARY KEY,
+    name           TEXT NOT NULL,
+    username       TEXT NOT NULL UNIQUE,
+    password_hash  TEXT NOT NULL,
+    role           TEXT NOT NULL CHECK (role IN ('caretaker', 'secretary', 'management')),  -- אב בית / מזכירה / הנהלה
+    grade_id       INTEGER REFERENCES grades(id),  -- למזכירה: השנתון שלה
+    is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+-- קריאת חיישן (כל 5 דקות, נשמר שנה)
+-- שורה לחדר: נוכחות + טמפרטורת חדר (ac_id ריק).
+-- שורה למזגן: טמפרטורה ליד המזגן + זרם.
+-- חיישן שלא שלח: הערך שלו NULL.
+CREATE TABLE sensor_readings (
+    id            INTEGER PRIMARY KEY,
+    timestamp     TEXT NOT NULL,
+    room_id       TEXT NOT NULL REFERENCES rooms(id),
+    ac_id         TEXT REFERENCES acs(id),
+    presence      INTEGER CHECK (presence IN (0, 1)),
+    temperature   REAL,
+    current_amps  REAL
+);
+CREATE INDEX idx_readings_room_time ON sensor_readings(room_id, timestamp);
+CREATE INDEX idx_readings_ac_time ON sensor_readings(ac_id, timestamp);
+
+-- החלטה ביומן
+CREATE TABLE decisions (
+    id         INTEGER PRIMARY KEY,
+    timestamp  TEXT NOT NULL,
+    ac_id      TEXT NOT NULL REFERENCES acs(id),
+    action     TEXT NOT NULL,          -- on / off / set / relay_off ...
+    reason     TEXT,
+    -- חלק א': auto = החלטה אוטומטית, remote = שינוי בשלט, dashboard = פקודה מהלוח, system = המערכת (למשל כיבוי לילה)
+    source     TEXT NOT NULL CHECK (source IN ('auto', 'remote', 'dashboard', 'system')),
+    rule_code  TEXT REFERENCES rules(code),
+    user_id    INTEGER REFERENCES users(id)
+);
+CREATE INDEX idx_decisions_ac_time ON decisions(ac_id, timestamp);
+
+-- התראה (נשמרת 30 יום)
+CREATE TABLE alerts (
+    id                 INTEGER PRIMARY KEY,
+    timestamp          TEXT NOT NULL,
+    type               TEXT NOT NULL,
+    room_id            TEXT REFERENCES rooms(id),
+    ac_id              TEXT REFERENCES acs(id),
+    recipient_role     TEXT CHECK (recipient_role IN ('caretaker', 'secretary', 'management')),
+    recipient_user_id  INTEGER REFERENCES users(id),
+    message            TEXT NOT NULL,
+    outcome            TEXT,                       -- מה קרה בסוף
+    is_read            INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+    is_evening         INTEGER NOT NULL DEFAULT 0 CHECK (is_evening IN (0, 1))   -- "התראות הערב"
+);
+CREATE INDEX idx_alerts_time ON alerts(timestamp);
+
+-- תקלה: תקלת מזגן או תקלת חיישן
+CREATE TABLE faults (
+    id            INTEGER PRIMARY KEY,
+    kind          TEXT NOT NULL CHECK (kind IN ('ac', 'sensor')),
+    ac_id         TEXT REFERENCES acs(id),         -- בתקלת מזגן
+    room_id       TEXT NOT NULL REFERENCES rooms(id),
+    sensor        TEXT,                            -- בתקלת חיישן: presence / room_temp / temp:101-A ...
+    source        TEXT NOT NULL CHECK (source IN ('auto', 'caretaker')),
+    description   TEXT NOT NULL,                   -- מה זוהה, או התיאור של אב הבית
+    status        TEXT NOT NULL DEFAULT 'suspect'
+                  CHECK (status IN ('suspect', 'open', 'in_progress', 'closed')),
+    close_reason  TEXT CHECK (close_reason IN ('fixed', 'false_alarm')),
+    reopened      INTEGER NOT NULL DEFAULT 0 CHECK (reopened IN (0, 1)),
+    opened_at     TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    closed_at     TEXT,
+    CHECK (kind = 'sensor' OR ac_id IS NOT NULL)
+);
+CREATE INDEX idx_faults_status ON faults(status);
+
+-- תיקון
+CREATE TABLE repairs (
+    id          INTEGER PRIMARY KEY,
+    fault_id    INTEGER NOT NULL REFERENCES faults(id),
+    ac_id       TEXT NOT NULL REFERENCES acs(id),
+    work_done   TEXT NOT NULL,
+    cost        REAL,
+    technician  TEXT,
+    date        TEXT NOT NULL
+);
+
+-- ניקוי
+CREATE TABLE cleanings (
+    id                     INTEGER PRIMARY KEY,
+    ac_id                  TEXT NOT NULL REFERENCES acs(id),
+    date                   TEXT NOT NULL,
+    work_hours_at_cleaning REAL NOT NULL,
+    recorded_by            INTEGER REFERENCES users(id)
+);
+
+-- כלל ("המוח"). הערכים שמורים כ-JSON, ואב הבית יכול לשנות אותם ולהפעיל או לכבות כל כלל.
+-- בחלק א' ובחלק ב' יש מספרים כפולים (BR-18 עד BR-20), לכן יש סיומת: BR-18a (חלק א'), BR-18b (חלק ב').
+CREATE TABLE rules (
+    code       TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    part       TEXT NOT NULL CHECK (part IN ('A', 'B')),
+    params     TEXT NOT NULL DEFAULT '{}',   -- JSON
+    is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    note       TEXT
+);
+
+-- הגדרות (חלק א'): שעת הסגירה, מחיר קוט"ש, מצב "מעקב בלבד"
+CREATE TABLE settings (
+    key          TEXT PRIMARY KEY,
+    value        TEXT NOT NULL,
+    description  TEXT
+);
