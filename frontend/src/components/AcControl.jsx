@@ -20,6 +20,12 @@ function possibleActions(ac, relayUnsure) {
   return actions;
 }
 
+// פקודה מהלוח גוברת על הכללים עד שעה מסוימת (BR-11), ואחר כך המערכת חוזרת לכללים
+function boardCommandText(command) {
+  const word = command.action === "on" ? "ההדלקה" : "הכיבוי";
+  return `${word} מהלוח בתוקף עד ${command.until.slice(11, 16)}, ואחר כך המערכת חוזרת לכללים`;
+}
+
 function resultText(result) {
   if (result.monitoring_only) return "המערכת במצב מעקב בלבד: הפקודה נרשמה ולא נשלחה";
   if (!result.delivered) return "הפקודה נרשמה, אבל הרכיב בחדר לא ענה";
@@ -63,6 +69,7 @@ export default function AcControl({ ac, canControl, onCommand }) {
       </div>
       <div>טמפרטורה ליד המזגן: {temperatureText(ac.temp_near_ac)}</div>
       <div>תקינות: {ac.status === "ok" ? "תקין" : <Mark type={ac.status} />}</div>
+      {ac.board_command && <div>{boardCommandText(ac.board_command)}</div>}
 
       {canControl && (
         <div className="ac-buttons">

@@ -9,6 +9,7 @@
 
 from datetime import datetime
 
+from board_command import active_board_command, valid_minutes
 from sensor_readings import STALE_MINUTES, latest_time
 
 # כבוי ≈ 0.05 אמפר, דולק עם מאוורר בלבד ≈ 0.4, מדחס עובד ≈ 8–14. מעל 0.2 = דולק.
@@ -61,10 +62,23 @@ def power_connected(conn, ac, by_sensors, reading_time):
     return bool(by_sensors) and reading_time > last["sent_at"]
 
 
-def room_state(conn, room, now=None):
-    """room: שורה מהטבלה rooms. מחזירה dict עם כל המצב של החדר."""
+def _board_command_out(conn, ac_id, now, minutes):
+    """פקודה מהלוח שבתוקף (אישיו #40): {"action", "until"}, או None."""
+    if now is None:
+        return None
+    command = active_board_command(conn, ac_id, now, minutes)
+    return None if command is None else {"action": command["action"], "until": command["until"]}
+
+
+def room_state(conn, room, now=None, board_minutes=None):
+    """room: שורה מהטבלה rooms. מחזירה dict עם כל המצב של החדר.
+
+    board_minutes: התוקף של פקודה מהלוח (BR-11), כשכבר קראו אותו. אחרת נקרא מהמסד.
+    """
     if now is None:
         now = latest_time(conn)
+    if board_minutes is None:
+        board_minutes = valid_minutes(conn)
     reading = _latest_room_reading(conn, room["id"])
     room_temp = reading["temperature"] if reading else None
     last = reading["timestamp"] if reading else None
@@ -96,6 +110,8 @@ def room_state(conn, room, now=None):
             "power_kw": ac["power_kw"],
             "can_remote_power": bool(ac["can_remote_power"]),
             "power_connected": power_connected(conn, ac, by_sensors, r["timestamp"] if r else None),
+            # פקודה מהלוח שגוברת על הכללים עד "until" (BR-11). None = הכללים חלים
+            "board_command": _board_command_out(conn, ac["id"], now, board_minutes),
         })
 
     return {
@@ -115,4 +131,5 @@ def room_state(conn, room, now=None):
 def rooms_state(conn, rooms):
     """המצב של רשימת חדרים (שורות מהטבלה rooms)."""
     now = latest_time(conn)
-    return [room_state(conn, room, now) for room in rooms]
+    minutes = valid_minutes(conn)
+    return [room_state(conn, room, now, minutes) for room in rooms]
