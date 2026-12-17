@@ -66,6 +66,7 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 | `remote 101-A on` / `off` / `22` | מישהי בכיתה לוחצת על השלט |
 | `cmd 101-A on` / `off` / `22` | פקודה כאילו מהשרת (IR) |
 | `cmd 101-A off relay` | פתיחת הקונטקטור (רק במזגנים עם ממסר) |
+| `backup 101` | מה הרכיב בחדר יודע ועושה בלי שרת (אישיו #16) |
 | `speed 120`, `pause`, `resume`, `quit` | שליטה בהרצה |
 
 ## הבניין
@@ -139,4 +140,5 @@ python -m unittest -v
 | `simulator.py` | ההרצה, הפקודות, השליחה לשרת וה-API |
 | `model.py` | החדרים, המזגנים, הטמפרטורות, השלט והתקלות |
 | `rooms.py` | רשימת החדרים ומערכת השעות |
-| `test_simulator.py` | בדיקות |
+| `offline_backup.py` | הגיבוי בלי שרת (אישיו #16): כיבוי הלילה ו-BR-10 כשהשרת לא עונה. ההסבר ב-README הראשי |
+| `test_simulator.py`, `test_offline_backup.py` | בדיקות |

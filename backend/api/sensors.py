@@ -9,6 +9,7 @@ from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from db.database import connect
 from night_shutdown import run_night_shutdown
+from offline_backup import backup_settings, record_offline_actions
 from sensor_readings import ReadingError, controllers_status, save_message
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
@@ -28,6 +29,8 @@ class RoomMessage(BaseModel):
     presence: Optional[bool] = None
     room_temp: Optional[float] = None
     acs: list[AcReading] = []
+    # מה שהרכיב עשה לבד כשהשרת לא היה זמין (אישיו #16). פריט לא תקין לא נרשם
+    offline_actions: list = []
 
 
 @router.post("/readings")
@@ -35,12 +38,16 @@ def receive_readings(message: RoomMessage):
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
+            # לפני process_reading: כיבוי של הרכיב לא ייראה כמו שינוי בשלט
+            offline = record_offline_actions(conn, message.room_id, message.offline_actions, message.timestamp)
             checks = process_reading(conn, message.room_id, message.timestamp)
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
+            backup = backup_settings(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection}
+    return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
+            "offline_actions": offline, "backup": backup}
 
 
 @router.get("/status")
