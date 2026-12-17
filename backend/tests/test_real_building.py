@@ -17,6 +17,7 @@ SIMULATOR = Path(__file__).resolve().parents[2] / "hardware" / "simulator"
 sys.path.insert(0, str(SIMULATOR))
 
 import commands  # noqa: E402
+from computer_rooms import run_computer_room_protection  # noqa: E402
 from alerts import CARETAKER, GRADE_SECRETARY, MANAGEMENT, create_alert, is_evening_for_room  # noqa: E402
 from auth.permissions import can_control_room, can_see_room, visible_rooms_sql  # noqa: E402
 from db.database import connect  # noqa: E402
@@ -47,6 +48,7 @@ class TestRealBuildingDay(unittest.TestCase):
         cls.sim = Simulation(datetime.fromisoformat(f"{DAY}T07:00:00"), seed=3)
         cls.sent = []
         cls.night_actions = []
+        cls.protection = []
         cls.rejected = []
 
         def to_simulator(payload, url):
@@ -68,6 +70,7 @@ class TestRealBuildingDay(unittest.TestCase):
                         save_message(conn, msg)
                         commands.process_reading(conn, msg["room_id"], msg["timestamp"])
                         cls.night_actions += run_night_shutdown(conn, msg["timestamp"])
+                        cls.protection += run_computer_room_protection(conn, msg["room_id"], msg["timestamp"])
                     # the caretaker turns an AC off from the dashboard, in rooms of every shape
                     if stamp.endswith("T12:00:00"):
                         for ac_id in ("2C03-A", "3C01-F", "120-D", "412-B"):
