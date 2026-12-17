@@ -79,11 +79,13 @@ def _check_object(data):
 # ---------- כללים ----------
 
 def rule_out(row):
+    params = json.loads(row["params"])
     return {
         "code": row["code"],
         "name": row["name"],
         "part": row["part"],
-        "params": json.loads(row["params"]),
+        "params": params,
+        "read_only": sorted(READ_ONLY_PARAMS & params.keys()),  # בשביל המסך: ערכים שלא עורכים
         "is_active": bool(row["is_active"]),
         "is_cancelled": row["code"] in CANCELLED_RULES,
         "note": row["note"],

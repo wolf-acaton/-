@@ -21,11 +21,25 @@ async function request(path, options = {}) {
   if (!res.ok) {
     // מנתקים רק אם זו עדיין אותה התחברות, ולא תשובה שהתעכבה מהתחברות קודמת
     if (res.status === 401 && token === getToken()) onUnauthorized();
-    const error = new Error(`Request failed: ${res.status}`);
+    const error = new Error(await errorMessage(res));
     error.status = res.status; // כשאין status, השרת לא ענה בכלל
     throw error;
   }
   return res.json();
+}
+
+// ההודעה בעברית שהשרת מחזיר ב-detail, אם יש כזאת
+async function errorMessage(res) {
+  const body = await res.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : `Request failed: ${res.status}`;
+}
+
+function sendJson(method, path, body) {
+  return request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export function apiGet(path, options) {
@@ -33,9 +47,13 @@ export function apiGet(path, options) {
 }
 
 export function apiPost(path, body) {
-  return request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  return sendJson("POST", path, body);
+}
+
+export function apiPut(path, body) {
+  return sendJson("PUT", path, body);
+}
+
+export function apiPatch(path, body) {
+  return sendJson("PATCH", path, body);
 }

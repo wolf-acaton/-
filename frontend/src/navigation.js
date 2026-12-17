@@ -21,7 +21,7 @@ const screens = [
   { to: "/ac/:id", label: "כרטיס מזגן", roles: ["caretaker", "management"], inMenu: false },
   { to: "/maintenance-report", label: "דוח תחזוקה", roles: ["caretaker", "management"] },
   { to: "/overview", label: "תצוגת מזכירה והנהלה", roles: ALL },
-  { to: "/settings", label: "כללים והגדרות", roles: ["caretaker"] },
+  { to: "/settings", label: "כללים והגדרות", roles: ALL }, // כולן צופות, רק אב הבית עורכת (#14)
   { to: "/users", label: "משתמשים", roles: ["caretaker"] },
 ];
 

@@ -78,6 +78,8 @@ class TestSettings(unittest.TestCase):
             self.assertTrue(rules["BR-02"]["is_active"])
             self.assertTrue(rules["BR-04"]["is_cancelled"])
             self.assertEqual(rules["BR-14"]["part"], "B")
+            self.assertEqual(rules["BR-12"]["read_only"], ["setting"])
+            self.assertEqual(rules["BR-02"]["read_only"], [])
 
     def test_every_role_can_read_settings_and_grades(self):
         for username in ALL_USERS:
