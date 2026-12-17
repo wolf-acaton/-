@@ -15,7 +15,8 @@ CREATE TABLE grades (
 
 -- חדר
 CREATE TABLE rooms (
-    id                TEXT PRIMARY KEY,            -- "101" (קומה + מספר), כמו בסימולטור
+    id                TEXT PRIMARY KEY,            -- "101" (קומה + מספר), כמו בסימולטור. חדר בלי מספר: "2C03" (מהתג)
+    name              TEXT,                        -- שם לחדר בלי מספר: "תפוח", "מזכירות ו'"
     floor             INTEGER NOT NULL,
     grade_id          INTEGER REFERENCES grades(id),   -- NULL בחדרי מחשבים
     is_computer_room  INTEGER NOT NULL DEFAULT 0 CHECK (is_computer_room IN (0, 1)),
@@ -31,17 +32,22 @@ CREATE TABLE acs (
     manufacturer          TEXT,
     model                 TEXT,
     year                  INTEGER,
-    is_new                INTEGER NOT NULL DEFAULT 0 CHECK (is_new IN (0, 1)),
+    is_new                INTEGER CHECK (is_new IN (0, 1)),          -- NULL = לא ידוע
+    age_label             TEXT,                    -- כמו בסקר: "חדש" / "ישן" / "ישן מאוד"
     power_kw              REAL,
     control_method        TEXT NOT NULL DEFAULT 'ir' CHECK (control_method IN ('ir', 'ir_relay')),
     can_remote_power      INTEGER NOT NULL DEFAULT 0 CHECK (can_remote_power IN (0, 1)),  -- הפעלה וכיבוי מרחוק דרך קונטקטור
     has_current_sensor    INTEGER NOT NULL DEFAULT 0 CHECK (has_current_sensor IN (0, 1)),
-    is_main               INTEGER NOT NULL DEFAULT 0 CHECK (is_main IN (0, 1)),   -- חלק א': ראשי או משני
+    is_main               INTEGER CHECK (is_main IN (0, 1)),   -- חלק א': ראשי או משני. NULL = עוד לא נקבע
     status                TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'suspect', 'faulty')),
     work_hours            REAL NOT NULL DEFAULT 0,
     hours_since_cleaning  REAL NOT NULL DEFAULT 0,
     is_on                 INTEGER NOT NULL DEFAULT 0 CHECK (is_on IN (0, 1)),  -- לפי היומן (אישיו #7)
     on_since              TEXT,                    -- מתי נדלק, כדי לספור שעות עבודה
+    has_wifi              INTEGER CHECK (has_wifi IN (0, 1)),
+    last_checked          TEXT,                    -- הבדיקה האחרונה לפי הסקר (תאריך)
+    notes                 TEXT,                    -- הערות מהסקר
+    needs_check           INTEGER NOT NULL DEFAULT 0 CHECK (needs_check IN (0, 1)),  -- חסרים פרטים או "לבדוק"
     added_at              TEXT NOT NULL            -- ההיסטוריה מתחילה מיום הייבוא
 );
 

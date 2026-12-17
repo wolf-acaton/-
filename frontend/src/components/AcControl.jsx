@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
-import { AcPower, Mark, temperatureText } from "./RoomCard.jsx";
+import { AcPower, Mark, acRole, temperatureText } from "./RoomCard.jsx";
 
 const ACTIONS = {
   on: "הדלקה",
@@ -55,7 +55,7 @@ export default function AcControl({ ac, canControl, onCommand }) {
   return (
     <section className="ac-card">
       <h3>
-        <bdi>{ac.tag}</bdi> ({ac.is_main ? "ראשי" : "משני"})
+        <bdi>{ac.tag}</bdi>{acRole(ac)}
       </h3>
       <div>
         מצב: <AcPower running={ac.running && !powerCut} />

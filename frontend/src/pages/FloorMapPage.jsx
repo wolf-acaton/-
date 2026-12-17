@@ -64,7 +64,9 @@ export default function FloorMapPage() {
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
   function floorName(floor) {
-    const computers = allRooms.some((r) => r.floor === floor && r.is_computer_room);
+    // "חדרי מחשבים" רק כשכל החדרים בקומה הם חדרי מחשבים
+    const onFloor = allRooms.filter((r) => r.floor === floor);
+    const computers = onFloor.length > 0 && onFloor.every((r) => r.is_computer_room);
     return computers ? `קומה ${floor} – חדרי מחשבים` : `קומה ${floor}`;
   }
 

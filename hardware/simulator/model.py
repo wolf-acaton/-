@@ -91,12 +91,12 @@ class Room:
 
 
 class Simulation:
-    def __init__(self, start, seed=1, outside_min=24.0, outside_max=33.0, schedule=None):
+    def __init__(self, start, seed=1, outside_min=24.0, outside_max=33.0, schedule=None, data="real"):
         self.rng = random.Random(seed)
         self.clock = start.replace(second=0, microsecond=0)
         self.outside_min = outside_min
         self.outside_max = outside_max
-        room_infos = build_rooms()
+        room_infos = build_rooms(data)
         self.schedule = schedule or build_schedule(room_infos, self.rng)
         t_out = self.outside_temp()
         self.rooms = {r["id"]: Room(r, round(t_out + 1.5, 1)) for r in room_infos}
@@ -289,7 +289,8 @@ class Simulation:
         chance = 0.9 if block[2] == "study" else 0.75
         if self.rng.random() < chance:
             self.remote(room.acs[0].id, "on", self.rng.choice([20, 22, 23, 24]))
-            if room.temp > 29 and self.rng.random() < 0.5:
+            # a room with one AC (many real rooms) has no second one to turn on
+            if len(room.acs) > 1 and room.temp > 29 and self.rng.random() < 0.5:
                 self.remote(room.acs[1].id, "on", self.rng.choice([20, 22, 24]))
 
     def _people_leave(self, room, minute):

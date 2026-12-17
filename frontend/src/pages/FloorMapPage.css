@@ -127,3 +127,7 @@
 .mark-stale {
   background: #ddd;
 }
+
+.mark-check {
+  background: #d0ebff;
+}

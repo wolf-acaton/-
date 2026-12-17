@@ -5,6 +5,7 @@ const MARKS = {
   faulty: "תקול",
   "running-empty": "⚠ מזגן דולק בחדר ריק",
   stale: "אין נתונים עדכניים",
+  check: "פרטים לבדוק",
 };
 
 export function Mark({ type }) {
@@ -13,6 +14,17 @@ export function Mark({ type }) {
 
 export function AcPower({ running }) {
   return <span className={running ? "ac-on" : "ac-off"}>{running ? "● דולק" : "○ כבוי"}</span>;
+}
+
+// "חדר 101", או לחדר בלי מספר: "תפוח (2C03)"
+export function roomTitle(room) {
+  return room.name ? `${room.name} (${room.id})` : `חדר ${room.id}`;
+}
+
+// ראשי / משני. במזגנים מהסקר זה עוד לא נקבע, ואז לא כותבים כלום
+export function acRole(ac) {
+  if (ac.is_main === null || ac.is_main === undefined) return "";
+  return ac.is_main ? " (ראשי)" : " (משני)";
 }
 
 export function presenceText(presence) {
@@ -36,15 +48,16 @@ export default function RoomCard({ room }) {
 
   return (
     <Link to={`/rooms/${id}`} className={cardClass}>
-      <h3>חדר {id}</h3>
+      <h3>{roomTitle(room)}</h3>
       <div>נוכחות: {presenceText(presence)}</div>
       <div>טמפרטורה: {temperatureText(temperature)}</div>
 
       <ul className="room-acs">
         {acs.map((ac) => (
           <li key={ac.id}>
-            <AcPower running={ac.running} /> <bdi>{ac.tag}</bdi> ({ac.is_main ? "ראשי" : "משני"}){" "}
+            <AcPower running={ac.running} /> <bdi>{ac.tag}</bdi>{acRole(ac)}{" "}
             {ac.status !== "ok" && <Mark type={ac.status} />}
+            {ac.needs_check && <Mark type="check" />}
           </li>
         ))}
         {acs.length === 0 && <li>אין מזגנים</li>}
@@ -67,6 +80,7 @@ export function Legend() {
       <Mark type="running-empty" />
       <Mark type="suspect" />
       <Mark type="faulty" />
+      <Mark type="check" />
       <span className="legend-all-faulty">כרטיס אדום: כל המזגנים בחדר תקולים</span>
       <Mark type="stale" />
     </div>

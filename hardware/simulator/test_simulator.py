@@ -9,7 +9,7 @@ from simulator import run_command
 
 def new_sim(hhmm="09:00"):
     h, m = map(int, hhmm.split(":"))
-    return Simulation(datetime(2026, 6, 15, h, m), seed=1)
+    return Simulation(datetime(2026, 6, 15, h, m), seed=1, data="demo")
 
 
 def run_minutes(sim, minutes):
@@ -35,6 +35,25 @@ class TestBuilding(unittest.TestCase):
             if sim.now_min() % 5 == 0:
                 readings += len(sim.readings())
         self.assertEqual(readings, 38 * 192)  # every room, every 5 minutes, 16 hours
+
+
+class TestRealBuilding(unittest.TestCase):
+    """The real building from the survey (data/acs.csv) - the same rooms and ACs as the server."""
+
+    def test_real_rooms_and_acs(self):
+        sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
+        self.assertEqual(len(sim.rooms), 93)
+        self.assertEqual(len(sim.acs), 168)
+        self.assertIn("2C03", sim.rooms)          # a room with a name ("תפוח") and no number
+        self.assertIn("120-D", sim.acs)           # AC-120-4 -> 120-D
+        self.assertEqual(sim.rooms["412"].kind, "computer")
+        self.assertEqual(sim.rooms["103"].kind, "other")   # the principal's room: no lessons
+
+    def test_real_day_runs(self):
+        sim = Simulation(datetime(2026, 6, 15, 7, 0), seed=1)
+        while sim.now_min() < 16 * 60:
+            sim.step()
+        self.assertEqual(len(sim.readings()), 93)
 
 
 class TestCommands(unittest.TestCase):
