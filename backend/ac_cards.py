@@ -42,7 +42,8 @@ def _clean(data):
             out[field] = value or None
     if "year" in data and data["year"] not in (None, ""):
         year, newest = data["year"], date.today().year + 1
-        if isinstance(year, bool) or not isinstance(year, (int, float)) or year != int(year) \
+        if isinstance(year, bool) or not isinstance(year, (int, float)) or not math.isfinite(year) \
+                or year != int(year) \
                 or not MIN_YEAR <= year <= newest:
             raise CardError(f"השנה צריכה להיות מספר בין {MIN_YEAR} ל-{newest}")
         out["year"] = int(year)

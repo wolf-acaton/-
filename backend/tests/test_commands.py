@@ -33,6 +33,8 @@ class TestCommands(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        with connect(self.path) as conn:  # בלי BR-03 (#20): הקריאות כאן ב-27° בזמן שיעור
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-03'")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
