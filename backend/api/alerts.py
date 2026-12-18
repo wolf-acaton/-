@@ -78,7 +78,7 @@ def respond_to_alert(alert_id: int, body: Response, user=Depends(get_current_use
             for ac in room_state(conn, room)["acs"]:
                 if ac["running"]:
                     send_command(conn, ac["id"], "off", "כיבוי עכשיו מהתראת חדר ריק",
-                                 source="dashboard", user_id=user["id"])
+                                 source="dashboard", rule_code="BR-06", user_id=user["id"])
                     turned_off.append(ac["id"])
             outcome = f"כובה עכשיו על ידי {user['name']}"
         else:
