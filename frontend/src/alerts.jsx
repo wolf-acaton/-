@@ -9,6 +9,7 @@ export const ALERT_LABELS = {
   sensor_fault: "תקלת חיישן",
   fault_closed: "תקלה נסגרה",
   fault_reminder: "תזכורת על תקלה",
+  cleaning_due: "הגיע זמן ניקוי",
 };
 
 export function alertLabel(type) {
