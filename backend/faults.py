@@ -55,7 +55,8 @@ MAX_NOTE = 500
 MAX_SENSOR = 50
 MAX_TECHNICIAN = 100
 
-OVERDUE_RULE = "BR-20b"  # אחרי כמה זמן תקלה שלא טופלה מסומנת בכתום
+OVERDUE_RULE = "BR-20b"  # אחרי כמה זמן תקלה שלא טופלה מסומנת בכתום ואב הבית מקבל תזכורת
+REMINDER_ALERT = "fault_reminder"
 
 FIX_FAILED_NOTE = "התיקון לא הצליח"
 
@@ -346,33 +347,35 @@ FAULT_COLUMNS = (
 FAULT_FROM = "FROM faults f JOIN rooms r ON r.id = f.room_id LEFT JOIN acs a ON a.id = f.ac_id"
 
 
-def _overdue_before(conn):
+def _overdue_before(conn, now=None):
     """הזמנים שתקלה שלא עודכנה מאז נחשבת "לא טופלה" (BR-20): (לחשד, לפתוחה או בטיפול).
 
     הערכים מהכלל, כדי שאב הבית יוכל לשנות אותם. כשהכלל כבוי שום תקלה לא מסומנת.
+    now: הזמן שממנו סופרים (ISO), ברירת מחדל עכשיו.
     """
     rule = conn.execute("SELECT params FROM rules WHERE code = ? AND is_active = 1", (OVERDUE_RULE,)).fetchone()
     if rule is None:
         return "", ""
     params = json.loads(rule["params"])
+    now = datetime.fromisoformat(now) if now else datetime.now()
 
     def before(**delta):
         try:
-            return (datetime.now() - timedelta(**delta)).isoformat(timespec="seconds")
+            return (now - timedelta(**delta)).isoformat(timespec="seconds")
         except OverflowError:  # מספר ענק בכלל = אף פעם
             return ""
 
     return before(hours=params["suspect_hours"]), before(days=params["open_days"])
 
 
-def _select_faults(conn):
+def _select_faults(conn, now=None):
     """תחילת השאילתה והפרמטרים שלה. overdue = לא טופלה בזמן, ומסומנת בכתום."""
     sql = (
         f"SELECT {FAULT_COLUMNS}, "
         "((f.status = 'suspect' AND f.updated_at <= ?) "
         f"OR (f.status IN ('open', 'in_progress') AND f.updated_at <= ?)) AS overdue {FAULT_FROM}"
     )
-    return sql, list(_overdue_before(conn))
+    return sql, list(_overdue_before(conn, now))
 
 
 def _fault_out(row):
@@ -430,3 +433,33 @@ def list_faults(conn, grade_id=None, status=None, kind=None, room_id=None, ac_id
     sql += f" ORDER BY overdue DESC, CASE f.status {order} END, f.updated_at DESC, f.id DESC LIMIT ?"
     params.append(limit)
     return [_fault_out(r) for r in conn.execute(sql, params)]
+
+
+def _reminder_message(fault):
+    place = _place(fault["kind"], fault["ac_id"], fault["sensor"], fault["room_id"])
+    return f"תזכורת: התקלה ב{place} ({STATUS_LABELS[fault['status']]}) לא טופלה בזמן (תקלה {fault['id']})"
+
+
+def send_overdue_reminders(conn, now=None):
+    """תזכורת לאב הבית על כל תקלה שלא טופלה בזמן (BR-20b). מחזירה את מספרי התקלות שקיבלו תזכורת.
+
+    רצה בכל קריאת חיישנים, לפי השעון של השרת (כמו הסימון בכתום). כל תקלה מקבלת תזכורת אחת,
+    עד שהיא מתעדכנת: אחרי שינוי סטטוס, אם היא שוב לא מטופלת בזמן, נשלחת תזכורת חדשה.
+    now: לבדיקות בלבד (ISO).
+    """
+    now = now or _now()
+    select, params = _select_faults(conn, now)
+    reminded = []
+    for fault in conn.execute(f"{select} WHERE overdue", params).fetchall():
+        message = _reminder_message(fault)
+        already_sent = conn.execute(
+            "SELECT 1 FROM alerts WHERE type = ? AND message = ? AND timestamp >= ?",
+            (REMINDER_ALERT, message, fault["updated_at"])).fetchone()
+        if already_sent:
+            continue
+        # בתקלת מזגן החדר נגזר מהמזגן, כדי שמזגן שהועבר חדר לא יכשיל את ההתראה
+        room_id = None if fault["ac_id"] else fault["room_id"]
+        if create_alert(conn, REMINDER_ALERT, message, {ALERT_CARETAKER},
+                        room_id=room_id, ac_id=fault["ac_id"], timestamp=now):
+            reminded.append(fault["id"])
+    return reminded

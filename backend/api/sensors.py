@@ -9,6 +9,7 @@ from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
 from db.database import connect
+from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
 from sensor_health import run_sensor_health
@@ -48,6 +49,8 @@ def receive_readings(message: RoomMessage):
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
+        send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "timetable": timetable, "precooling": precooling,
             "sensor_faults": sensor_faults}
