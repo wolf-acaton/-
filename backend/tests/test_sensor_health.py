@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import commands
+import faults
 from db.database import connect
 from db.seed import seed
 
@@ -21,6 +22,11 @@ class TestSensorHealth(unittest.TestCase):
         os.environ["AKLIMA_DB"] = str(self.path)
         self.old_transmit = commands.transmit
         commands.transmit = lambda payload, url: True
+        # התזכורות על תקלות (#42) רצות לפי שעון השרת. כאן השעון הוא של הקריאות המדומות,
+        # אחרת תקלה מ-DAY נראית ישנה ומקבלת תזכורת שהבדיקות לא מצפות לה.
+        self.clock = f"{DAY}T00:00:00"
+        self.old_now = faults._now
+        faults._now = lambda: self.clock
         with connect(self.path) as conn:
             conn.execute("DELETE FROM lessons")
             conn.execute("UPDATE acs SET has_current_sensor = 1 WHERE id = '101-A'")
@@ -30,6 +36,7 @@ class TestSensorHealth(unittest.TestCase):
 
     def tearDown(self):
         commands.transmit = self.old_transmit
+        faults._now = self.old_now
         if self.old_db is None:
             os.environ.pop("AKLIMA_DB", None)
         else:
@@ -38,7 +45,8 @@ class TestSensorHealth(unittest.TestCase):
 
     def send(self, hhmm, room="101", presence=True, room_temp=25.0, a_temp=25.0, a_amps=0.05,
              b_temp=25.0, skip=()):
-        message = {"room_id": room, "timestamp": f"{DAY}T{hhmm}:00", "presence": presence,
+        self.clock = f"{DAY}T{hhmm}:00"
+        message = {"room_id": room, "timestamp": self.clock, "presence": presence,
                    "room_temp": room_temp, "acs": []}
         if room == "101":
             message["acs"] = [
@@ -86,7 +94,9 @@ class TestSensorHealth(unittest.TestCase):
         for t in self.times("10:05", "10:15"):
             self.send(t, presence=None)
         with connect(self.path) as conn:
-            alerts = [dict(r) for r in conn.execute("SELECT type, recipient_role FROM alerts")]
+            # רק התראות תקלת חיישן: בבדיקה הזאת אין שיעורים, אז "נוכחות בלי שיעור" (#43) היא נושא אחר
+            alerts = [dict(r) for r in conn.execute(
+                "SELECT type, recipient_role FROM alerts WHERE type = 'sensor_fault'")]
         self.assertEqual(alerts, [{"type": "sensor_fault", "recipient_role": "caretaker"}])
 
     def test_no_double_fault(self):
