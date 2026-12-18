@@ -8,6 +8,7 @@ from auth.permissions import visible_rooms_sql
 from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
+from fault_detection import run_fault_detection
 from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
@@ -42,6 +43,7 @@ def receive_readings(message: RoomMessage):
             saved = save_message(conn, message.model_dump())
             timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
             checks = process_reading(conn, message.room_id, message.timestamp)
+            suspected = run_fault_detection(conn, message.room_id, message.timestamp)  # #32: חשד לתקלה
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
@@ -53,7 +55,7 @@ def receive_readings(message: RoomMessage):
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "timetable": timetable, "precooling": precooling,
-            "sensor_faults": sensor_faults}
+            "sensor_faults": sensor_faults, "fault_suspects": suspected}
 
 
 @router.get("/status")

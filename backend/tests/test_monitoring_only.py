@@ -17,13 +17,14 @@ import commands
 from commands import send_command
 from db.database import connect
 from db.seed import seed
-from tests.test_commands import OFF_AMPS, ON_AMPS, reading
+from tests.test_commands import OFF_AMPS, ON_AMPS, reading, without_precooling
 
 
 class TestMonitoringOnly(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        without_precooling(self.path)
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []

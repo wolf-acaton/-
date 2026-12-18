@@ -32,6 +32,8 @@ export const PARAM_LABELS = {
   no_temp_drop_min: "דקות פעולה בלי ירידה בטמפרטורה",
   commands_without_response: "פקודות בלי תגובה",
   sources_needed: "מקורות שצריכים להסכים",
+  abnormal_amps_percent: "צריכת חשמל חריגה מעל (% מהרגיל)",
+  abnormal_min: "צריכה חריגה במשך (דקות)",
   every_work_hours: "כל (שעות עבודה)",
   repairs_months: "תיקונים בתקופה של (חודשים)",
   repairs_over_percent_of_new: "תיקונים מעל (% ממחיר מזגן חדש)",
