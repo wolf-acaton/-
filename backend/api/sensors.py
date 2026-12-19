@@ -14,6 +14,7 @@ from fault_detection import run_fault_detection
 from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
+from one_ac import run_one_ac
 from precooling import run_precooling
 from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
@@ -56,6 +57,7 @@ def receive_readings(message: RoomMessage):
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
             breaks = run_breaks(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
+            one_ac = run_one_ac(conn, message.room_id, message.timestamp)  # #29: מזגן אחד מספיק
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
     except ReadingError as e:
@@ -64,7 +66,7 @@ def receive_readings(message: RoomMessage):
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "breaks": breaks, "timetable": timetable, "precooling": precooling,
-            "sensor_faults": sensor_faults, "fault_suspects": suspected, "cleaning_alerts": cleaning}
+            "one_ac": one_ac, "sensor_faults": sensor_faults, "fault_suspects": suspected, "cleaning_alerts": cleaning}
 
 
 @router.get("/status")
