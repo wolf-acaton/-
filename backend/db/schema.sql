@@ -180,7 +180,8 @@ CREATE TABLE repairs (
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
-    date        TEXT NOT NULL
+    date        TEXT NOT NULL,
+    check_from  TEXT                               -- הבדיקה אחרי התיקון (#45) מסתכלת על קריאות מאחרי הזמן הזה (שעון הקריאות)
 );
 
 -- ניקוי
@@ -190,6 +191,13 @@ CREATE TABLE cleanings (
     date                   TEXT NOT NULL,
     work_hours_at_cleaning REAL NOT NULL,
     recorded_by            INTEGER REFERENCES users(id)
+);
+
+-- תזכורת ניקוי (אישיו #36, BR-15): מזגן שכבר קיבל התראה מאז הניקוי האחרון. "נוקה" מוחק את השורה.
+-- לא נשמר בטבלת alerts, כי שם התראות נמחקות אחרי 30 יום. backend/cleaning.py יוצר את הטבלה גם במסד ישן.
+CREATE TABLE IF NOT EXISTS cleaning_alerts (
+    ac_id       TEXT PRIMARY KEY REFERENCES acs(id),
+    alerted_at  TEXT NOT NULL
 );
 
 -- כלל ("המוח"). הערכים שמורים כ-JSON, ואב הבית יכול לשנות אותם ולהפעיל או לכבות כל כלל.

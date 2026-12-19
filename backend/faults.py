@@ -313,7 +313,8 @@ def apply_action(conn, fault_id, action, user=None, note=None, notify=True, time
 def record_repair(conn, fault_id, user, work_done, cost=None, technician=None, repair_date=None):
     """אב הבית רושם תיקון, והתקלה עוברת ל"תוקן ובבדיקה". מחזירה את התקלה אחרי השינוי.
 
-    הבדיקה האוטומטית בהפעלה הבאה, שסוגרת או פותחת מחדש את התקלה, היא באישיו #45.
+    הבדיקה האוטומטית בהפעלה הבאה, שסוגרת או פותחת מחדש את התקלה, נמצאת ב-repair_check.py (#45).
+    check_from: השעה של הקריאה האחרונה שהגיעה. הבדיקה מסתכלת רק על קריאות שאחריה.
     """
     if _actor(user) != "caretaker":
         raise FaultPermissionError("רק אב הבית יכול לרשום תיקון")
@@ -325,10 +326,14 @@ def record_repair(conn, fault_id, user, work_done, cost=None, technician=None, r
     if repair_date > date.today():
         raise FaultError("תאריך התיקון לא יכול להיות בעתיד")
 
+    from sensor_readings import current_time  # כאן ולא למעלה, כדי לא ליצור import מעגלי
+
     fault = apply_action(conn, fault_id, "mark_fixed", user=user, note=work_done)
+    check_from = current_time(conn).isoformat(timespec="seconds")
     conn.execute(
-        "INSERT INTO repairs (fault_id, ac_id, work_done, cost, technician, date) VALUES (?, ?, ?, ?, ?, ?)",
-        (fault_id, fault["ac_id"], work_done, cost, technician, repair_date.isoformat()),
+        "INSERT INTO repairs (fault_id, ac_id, work_done, cost, technician, date, check_from) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (fault_id, fault["ac_id"], work_done, cost, technician, repair_date.isoformat(), check_from),
     )
     return fault
 

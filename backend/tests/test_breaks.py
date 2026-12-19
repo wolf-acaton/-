@@ -93,6 +93,13 @@ class BreaksTestBase(unittest.TestCase):
         self.applied = len(self.sent)
         return [tuple(x) for x in body["breaks"]]
 
+    def offs_by_rule(self):
+        """כל הכיבויים של המזגן A ביומן: [(שעה, כלל)]."""
+        with connect(self.path) as conn:
+            rows = conn.execute("SELECT timestamp, rule_code FROM decisions WHERE ac_id = ? AND action = 'off' "
+                                "ORDER BY id", (f"{ROOM}-A",)).fetchall()
+        return [(r["timestamp"][11:16], r["rule_code"]) for r in rows]
+
     def walk(self, start, end, presence):
         done = []
         for hhmm in minutes(start, end):
@@ -158,10 +165,10 @@ class TestBreaks(BreaksTestBase):
         self.assertEqual(len(self.sent), 1)
 
     def test_ac_turned_on_by_remote_is_left_alone(self):
-        """BR-17: השלט בכיתה גובר (אישיו #28 מטפל בכיבוי אחרי 15 דקות)."""
+        """BR-17: השלט בכיתה גובר. BR-08 לא נוגע בו, ואישיו #28 מכבה אותו 15 דקות אחרי שהחדר התרוקן."""
         self.decide("09:00", "on", source="remote")
-        self.assertEqual(self.walk("09:35", "10:10", False), [])
-        self.assertTrue(self.a_on)
+        self.assertEqual(self.walk("09:35", "10:10", False), [])  # BR-08 לא כיבה
+        self.assertEqual(self.offs_by_rule(), [("09:50", "BR-17")])
 
     def test_precooling_for_the_next_lesson_is_left_alone(self):
         """קירור מראש אמיתי (#20): 28° בחוץ, מזגן אחד 10 דקות לפני השיעור של 10:15. BR-08 לא מכבה אותו."""
@@ -300,11 +307,12 @@ class TestNoLesson(BreaksTestBase):
         self.assertEqual(self.walk("14:00", "15:00", False), [])
 
     def test_remote_on_without_lesson_is_not_turned_off(self):
-        """הבנות הדליקו בשלט: לא מכבים (BR-13 / BR-17, אישיו #28)."""
+        """הבנות הדליקו בשלט: BR-08 לא מכבה. כשהן יוצאות, BR-17 (אישיו #28) מכבה אחרי 15 דקות."""
         self.decide("14:00", "on", source="remote")
         self.walk("14:00", "15:00", True)
+        self.assertEqual(self.sent, [])  # כל עוד הן בחדר: נשאר דולק
         self.walk("15:05", "16:00", False)
-        self.assertEqual(self.sent, [])
+        self.assertEqual(self.offs_by_rule(), [("15:20", "BR-17")])
 
 
 class TestBeforeFirstLesson(BreaksTestBase):

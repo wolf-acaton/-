@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
 from breaks import run_breaks
+from cleaning import check_cleaning
 from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
@@ -14,6 +15,8 @@ from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
+from remote_control import run_remote_rules
+from repair_check import run_repair_check
 from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
 from weather import refresh_forecast
@@ -49,20 +52,24 @@ def receive_readings(message: RoomMessage):
             saved = save_message(conn, message.model_dump())
             timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
             checks = process_reading(conn, message.room_id, message.timestamp)
+            repairs = run_repair_check(conn, message.room_id, message.timestamp)  # #45: בדיקה אחרי תיקון
             suspected = run_fault_detection(conn, message.room_id, message.timestamp)  # #32: חשד לתקלה
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
             breaks = run_breaks(conn, message.room_id, message.timestamp)
+            remote = run_remote_rules(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
+            cleaning = check_cleaning(conn, message.timestamp, message.room_id)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
-            "empty_room": empty_room, "breaks": breaks, "timetable": timetable, "precooling": precooling,
-            "sensor_faults": sensor_faults, "fault_suspects": suspected}
+            "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
+            "precooling": precooling, "sensor_faults": sensor_faults, "fault_suspects": suspected,
+            "cleaning_alerts": cleaning, "repair_checks": repairs}
 
 
 @router.get("/status")
