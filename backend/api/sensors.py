@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
 from breaks import run_breaks
+from cleaning import check_cleaning
 from commands import process_reading
 from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
@@ -56,13 +57,14 @@ def receive_readings(message: RoomMessage):
             breaks = run_breaks(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
+            cleaning = check_cleaning(conn, message.timestamp, message.room_id)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "breaks": breaks, "timetable": timetable, "precooling": precooling,
-            "sensor_faults": sensor_faults, "fault_suspects": suspected}
+            "sensor_faults": sensor_faults, "fault_suspects": suspected, "cleaning_alerts": cleaning}
 
 
 @router.get("/status")
