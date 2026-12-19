@@ -14,6 +14,7 @@
 import argparse
 import json
 import os
+import ssl
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -30,6 +31,19 @@ KEEP_DAYS = 7
 
 class WeatherError(Exception):
     pass
+
+
+def _ssl_context():
+    """בדיקת תעודה רגילה, בלי הבדיקה המחמירה של Python 3.13 (VERIFY_X509_STRICT).
+
+    סינון כמו נטפרי מחליף את התעודה של האתר בתעודה שלו, שמותקנת ב-Windows אבל חסרה בה
+    הרחבת key usage. הבדיקה המחמירה דוחה אותה ("CA cert does not include key usage extension"),
+    ואז המשיכה נכשלת תמיד. התעודה עדיין נבדקת מול התעודות המותקנות במחשב.
+    """
+    ctx = ssl.create_default_context()
+    if hasattr(ssl, "VERIFY_X509_STRICT"):
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return ctx
 
 
 def weather_url():
@@ -63,7 +77,8 @@ def fetch_forecast():
         "timezone": "Asia/Jerusalem", "forecast_days": 3,
     })
     try:
-        with urllib.request.urlopen(f"{weather_url()}?{query}", timeout=TIMEOUT_SECONDS) as res:
+        with urllib.request.urlopen(f"{weather_url()}?{query}", timeout=TIMEOUT_SECONDS,
+                                    context=_ssl_context()) as res:
             data = json.loads(res.read().decode("utf-8"))
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise WeatherError(f"לא הצלחנו למשוך תחזית: {e}") from None

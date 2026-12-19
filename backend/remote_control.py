@@ -8,7 +8,8 @@
 3. BR-13: מזגן שהודלק בשלט בחדר ריק בלי שיעור נכבה אחרי 15 דקות, עם התראה לאב הבית.
 
 בזמן שיעור, חדר שהתרוקן מטופל ב-BR-06 (empty_room.py, אישיו #21): התראה אחרי 5 דקות וכיבוי אחרי 15.
-כאן מטפלים רק במה שקורה מחוץ לשיעור.
+כאן מטפלים רק במה שקורה מחוץ לשיעור. מזגן שנשאר דולק מהשיעור (לא בשלט) מטופל בהפסקות, BR-08
+(breaks.py, אישיו #43), שלא נוגע במזגן שהודלק בשלט. מזגן שהגנה על חדר מחשבים (#39) מחזיקה דולק לא נכבה כאן.
 
 רץ אחרי כל קריאת חיישנים מחדר, לפי הזמן שלה. כלל שכבוי במסך הכללים לא פועל.
 במצב "מעקב בלבד" רק נרשם "הייתי עושה..." (send_command מטפלת בזה), ולא חוזרים על זה בכל קריאה.
@@ -19,6 +20,7 @@ from datetime import datetime
 from alerts import CARETAKER, create_alert
 from api.settings import read_rule
 from commands import send_command
+from computer_room_protection import acs_kept_on
 from empty_room import current_lesson, empty_since
 
 REMOTE_RULE = "BR-17"
@@ -102,12 +104,17 @@ def run_remote_rules(conn, room_id, timestamp):
         return []  # יש נוכחות, או שחיישן הנוכחות לא שלח נתון: לא מכבים
 
     done = []
+    kept_on = acs_kept_on(conn)  # הגנה על חדר מחשבים (#39) גוברת: לא מכבים מזגן שהיא מחזיקה דולק
     acs = conn.execute("SELECT id, tag FROM acs WHERE room_id = ? AND is_on = 1 ORDER BY id", (room_id,))
     for ac in acs.fetchall():
+        if ac["id"] in kept_on:
+            continue
         turned_on = _remote_on_time(conn, ac["id"])
         if turned_on is None or _already_handled(conn, ac["id"], turned_on):
             continue
-        was_there = _someone_was_there(conn, room_id, turned_on, now)
+        # BR-13 רק כשהודלק בחדר ריק בלי שיעור. הודלק בזמן שיעור, או שהייתה נוכחות מאז: BR-17
+        was_there = (current_lesson(conn, room_id, turned_on) is not None
+                     or _someone_was_there(conn, room_id, turned_on, now))
         code = REMOTE_RULE if was_there else EMPTY_ROOM_RULE
         rule = _active(conn, code)
         if rule is None:

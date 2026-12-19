@@ -174,6 +174,16 @@ class TestOutsideLessons(RemoteTestCase):
         self.walk("19:10", "19:40", None)
         self.assertEqual(self.sent, [])
 
+    def test_turned_on_in_lesson_then_empty_after_lesson_is_br17(self):
+        """הודלק בשלט בזמן שיעור, והחדר התרוקן אחרי השיעור: BR-17 בלי התראה, לא BR-13."""
+        with connect(self.path) as conn:
+            conn.execute("INSERT INTO lessons (room_id, date, start_time, end_time, subject) "
+                         "VALUES (?, ?, '12:00', '13:00', 'נביא')", (ROOM, DAY))
+            record_decision(conn, f"{ROOM}-A", "on", "שינוי בשלט בכיתה", "remote", timestamp=f"{DAY}T12:30:00")
+        results = self.walk("13:05", "13:20", False, a_on=True)
+        self.assertEqual(results["13:20"]["remote_rules"], [[f"{ROOM}-A", "off", "BR-17"]])
+        self.assertEqual(self.rows("SELECT * FROM alerts WHERE type = 'remote_on_empty_room'"), [])
+
     def test_ac_turned_on_by_system_is_not_ours(self):
         with connect(self.path) as conn:
             record_decision(conn, f"{ROOM}-A", "on", "פקודה מהלוח", "dashboard", timestamp=f"{DAY}T18:55:00")
