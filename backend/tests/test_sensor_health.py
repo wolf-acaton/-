@@ -86,7 +86,9 @@ class TestSensorHealth(unittest.TestCase):
         for t in self.times("10:05", "10:15"):
             self.send(t, presence=None)
         with connect(self.path) as conn:
-            alerts = [dict(r) for r in conn.execute("SELECT type, recipient_role FROM alerts")]
+            # בלי fault_reminder (#42): התאריכים בבדיקה קבועים, ובשעון השרת התקלה כבר ישנה
+            alerts = [dict(r) for r in conn.execute(
+                "SELECT type, recipient_role FROM alerts WHERE type != 'fault_reminder'")]
         self.assertEqual(alerts, [{"type": "sensor_fault", "recipient_role": "caretaker"}])
 
     def test_no_double_fault(self):
