@@ -6,7 +6,7 @@ from datetime import datetime
 
 from alerts import CARETAKER, create_alert
 from decision_log import record_decision
-from fault_detection import command_attempts, on_command_failed
+from fault_detection import SETPOINT_MARGIN, _mode_and_setpoint, command_attempts, on_command_failed
 from room_state import running_by_sensors
 from sensor_readings import current_time
 
@@ -124,7 +124,27 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
             "monitoring_only": False, "decision_id": decision_id}
 
 
-def sensor_states(conn, ac_id, limit):
+# מזגן בלי חיישן זרם שהמערכת חושבת שהוא דולק, והאוויר לידו לא קר, בחדר שכבר קרוב ליעד:
+# אי אפשר לדעת אם הוא כבוי או שהמדחס שלו סתם נח (הגיע ליעד). זה לא "כבוי".
+# (כמו בזיהוי התקלות של #32: "לא דולק" רק כשהחדר רחוק מהיעד.)
+IDLE = "idle"
+
+
+def _maybe_idle(conn, ac_id, row, believed_on):
+    """האם "לא דולק" של הקריאה הזאת יכול להיות מזגן דולק שהמדחס שלו נח."""
+    if not believed_on or row["current_amps"] is not None or row["room_temp"] is None:
+        return False
+    mode, setpoint = _mode_and_setpoint(conn, ac_id)
+    if mode == "heat":
+        return row["room_temp"] > setpoint - SETPOINT_MARGIN
+    return row["room_temp"] < setpoint + SETPOINT_MARGIN
+
+
+def sensor_states(conn, ac_id, limit, believed_on=False):
+    """[(timestamp, True / False / None / IDLE)], מהקריאה האחרונה אחורה.
+
+    believed_on: המערכת חושבת שהמזגן דולק (פקודת הדלקה, או is_on). רק אז יכול לצאת IDLE.
+    """
     rows = conn.execute(
         "SELECT a.timestamp, a.temperature, a.current_amps, r.temperature AS room_temp "
         "FROM sensor_readings a "
@@ -133,8 +153,13 @@ def sensor_states(conn, ac_id, limit):
         "WHERE a.ac_id = ? ORDER BY a.timestamp DESC, a.id DESC LIMIT ?",
         (ac_id, limit),
     ).fetchall()
-    return [(r["timestamp"], running_by_sensors(r["current_amps"], r["temperature"], r["room_temp"]))
-            for r in rows]
+    states = []
+    for r in rows:
+        running = running_by_sensors(r["current_amps"], r["temperature"], r["room_temp"])
+        if running is False and _maybe_idle(conn, ac_id, r, believed_on):
+            running = IDLE
+        states.append((r["timestamp"], running))
+    return states
 
 
 def _word(command):
@@ -185,10 +210,15 @@ def verify_commands(conn, room_id, timestamp):
     max_attempts = command_attempts(conn) if pending else None
     results = []
     for command in pending:
-        states = sensor_states(conn, command["ac_id"], 1)
+        states = sensor_states(conn, command["ac_id"], 1, believed_on=EXPECTED_RUNNING[command["action"]])
         if not states or states[0][0] != timestamp or states[0][1] is None:
             continue
-        if states[0][1] == EXPECTED_RUNNING[command["action"]]:
+        if states[0][1] == IDLE:
+            # אין זרם, והחדר כבר קר: אי אפשר לאמת. לא שולחים שוב ולא מתריעים (#17, נמצא בבדיקה הכוללת #49)
+            conn.execute("UPDATE commands SET status = 'sent', checked_at = ? WHERE id = ?",
+                         (timestamp, command["id"]))
+            results.append((command["id"], "unverified"))
+        elif states[0][1] == EXPECTED_RUNNING[command["action"]]:
             conn.execute("UPDATE commands SET status = 'verified', checked_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
             results.append((command["id"], "verified"))
@@ -215,12 +245,12 @@ def detect_remote_changes(conn, room_id, timestamp):
         ).fetchone()
         if busy:
             continue
-        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
+        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED, believed_on=bool(ac["is_on"]))
         if len(states) < REMOTE_READINGS_NEEDED or states[0][0] != timestamp:
             continue
         values = {running for _, running in states}
-        if len(values) != 1 or None in values:
-            continue
+        if len(values) != 1 or None in values or IDLE in values:
+            continue  # IDLE: אולי רק המדחס נח, זה לא כיבוי בשלט
         running = values.pop()
         if running == bool(ac["is_on"]):
             continue
