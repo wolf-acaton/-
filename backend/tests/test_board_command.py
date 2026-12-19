@@ -26,7 +26,7 @@ def at(hhmm):
 class TestBoardCommand(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         with connect(self.path) as conn:  # הבדיקה מחדש היא לחדר בלי שיעור. בזמן שיעור BR-06 מטפל
             conn.execute("DELETE FROM lessons WHERE room_id = '101'")
         self.old_db = os.environ.get("AKLIMA_DB")

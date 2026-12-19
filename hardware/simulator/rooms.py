@@ -1,12 +1,18 @@
 """The building and the school day that the simulator plays.
 
-38 rooms, as in the spec (section 6.3 / issue #2):
+Real building (the default): the seminary's rooms and ACs from the survey (data/acs.csv),
+the same as `python -m db.seed`. The file has no power or contactor details yet, so the
+simulator plays every AC as 2.5 kW, IR only (no relay and no current meter).
+
+Demo building (--demo), as in the spec (section 6.3 / issue #2), the same as `python -m db.seed --demo`:
 floors 1-3 have 10 classrooms each (grades ד', ה', ו'), floor 4 has 8 computer rooms.
 Every room has two ACs: A (main) and B (secondary).
 """
 
+import importlib.util
 import json
 import random
+from pathlib import Path
 
 FLOORS = {
     1: {"kind": "class", "rooms": 10, "day_end": "13:30"},
@@ -14,6 +20,12 @@ FLOORS = {
     3: {"kind": "class", "rooms": 10, "day_end": "15:00"},
     4: {"kind": "computer", "rooms": 8, "day_end": "15:00"},
 }
+
+# Real building: when the day ends on each floor (the grade of the floor), the rest 15:00
+REAL_DAY_END = {1: "13:30", 2: "14:15", 3: "15:00"}
+DEFAULT_POWER_KW = 2.5   # until the survey has the power of each AC
+
+REAL_DATA_MODULE = Path(__file__).resolve().parents[2] / "backend" / "db" / "real_data.py"
 
 DAY_START = "08:00"
 LESSON_MINUTES = 45
@@ -31,8 +43,53 @@ def min_to_hhmm(minutes):
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def build_rooms():
-    """Return the list of rooms with their ACs."""
+def _real_data():
+    """The same reader the server uses (backend/db/real_data.py), so both see the same building."""
+    spec = importlib.util.spec_from_file_location("aklima_real_data", REAL_DATA_MODULE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_real_rooms():
+    data = _real_data()
+    acs = data.load_acs()
+    rooms = []
+    for room in data.load_rooms(acs):
+        if room["is_computer"]:
+            kind = "computer"
+        elif room["not_classroom"]:
+            kind = "other"      # office, library, staff room: no lessons
+        else:
+            kind = "class"
+        room_acs = []
+        for ac in acs:
+            if ac["room_id"] != room["id"]:
+                continue
+            role = {1: "main", 0: "secondary"}.get(ac["is_main"], "unknown")
+            relay = ac["control_method"] == "ir_relay"
+            room_acs.append({
+                "id": ac["id"],
+                "role": role,
+                "power_kw": ac["power_kw"] or DEFAULT_POWER_KW,
+                "has_relay": relay,
+            })
+        rooms.append({
+            "id": room["id"],
+            "floor": room["floor"],
+            "kind": kind,
+            "day_end": REAL_DAY_END.get(room["floor"], "15:00"),
+            "acs": room_acs,
+        })
+    return rooms
+
+
+def build_rooms(data="real"):
+    """Return the list of rooms with their ACs. data: "real" (the survey) or "demo" (38 rooms)."""
+    if data == "real":
+        return build_real_rooms()
+    if data != "demo":
+        raise ValueError(f"unknown data: {data} (real / demo)")
     rooms = []
     for floor, info in FLOORS.items():
         for n in range(1, info["rooms"] + 1):
@@ -52,6 +109,7 @@ def build_rooms():
                 "id": room_id,
                 "floor": floor,
                 "kind": info["kind"],
+                "day_end": info["day_end"],
                 "acs": acs,
             })
     return rooms
@@ -81,8 +139,8 @@ def build_schedule(rooms, rng):
     """
     schedule = {}
     for room in rooms:
-        day_end = FLOORS[room["floor"]]["day_end"]
-        chance = 0.88 if room["kind"] == "class" else 0.5
+        day_end = room["day_end"]
+        chance = {"class": 0.88, "computer": 0.5}.get(room["kind"], 0)
         blocks = [
             (start, end, "lesson")
             for start, end in lesson_periods(day_end)

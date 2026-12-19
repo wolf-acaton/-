@@ -108,10 +108,61 @@ function RepairForm({ busy, onSave, onCancel }) {
   );
 }
 
+// ההודעה לטכנאי (#102): אב הבית עורך את הטקסט ומעתיק אותו
+function TechnicianMessage({ text, onChange, onClose }) {
+  const [copyState, setCopyState] = useState("");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState("הועתק");
+    } catch {
+      setCopyState("ההעתקה נכשלה. אפשר לסמן את הטקסט ולהעתיק ידנית.");
+    }
+  }
+
+  return (
+    <div className="technician-message">
+      <label>
+        הודעה לטכנאי (אפשר לערוך)
+        <textarea
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setCopyState(""); // מה שהועתק כבר לא זהה לטקסט
+          }}
+          rows={16}
+        />
+      </label>
+      <button type="button" onClick={copy}>
+        העתקה
+      </button>
+      <button type="button" onClick={onClose}>
+        סגירה
+      </button>
+      {copyState && <span role="status">{copyState}</span>}
+    </div>
+  );
+}
+
 function FaultRow({ fault, canEdit, reload }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [repairing, setRepairing] = useState(false);
+  const [message, setMessage] = useState(null); // null = ההודעה לא פתוחה
+
+  async function prepareMessage() {
+    setBusy(true);
+    setError("");
+    try {
+      setMessage((await apiPost(`/api/faults/${fault.id}/technician-message`)).message);
+    } catch (e) {
+      setError(errorText(e));
+      if (e.status === 400 || e.status === 404) await reload(); // התקלה כבר לא פעילה
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send(path, body) {
     setBusy(true);
@@ -160,6 +211,11 @@ function FaultRow({ fault, canEdit, reload }) {
                 רישום תיקון
               </button>
             )}
+            {fault.can_prepare_message && message === null && (
+              <button type="button" disabled={busy} onClick={prepareMessage}>
+                הכן הודעה לטכנאי
+              </button>
+            )}
             {error && (
               <div className="error" role="alert">
                 {error}
@@ -168,6 +224,13 @@ function FaultRow({ fault, canEdit, reload }) {
           </td>
         )}
       </tr>
+      {message !== null && fault.can_prepare_message && (
+        <tr>
+          <td colSpan={7}>
+            <TechnicianMessage text={message} onChange={setMessage} onClose={() => setMessage(null)} />
+          </td>
+        </tr>
+      )}
       {repairing && fault.can_repair && (
         <tr>
           <td colSpan={7}>

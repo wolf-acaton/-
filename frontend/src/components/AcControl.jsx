@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
-import { AcPower, Mark, temperatureText } from "./RoomCard.jsx";
+import { AcPower, Mark, acRole, temperatureText } from "./RoomCard.jsx";
 
 const ACTIONS = {
   on: "הדלקה",
@@ -64,8 +64,8 @@ export default function AcControl({ ac, canControl, onCommand }) {
       <h3>
         <Link to={`/ac/${encodeURIComponent(ac.tag)}`} title="כרטיס המזגן">
           <bdi>{ac.tag}</bdi>
-        </Link>{" "}
-        ({ac.is_main ? "ראשי" : "משני"})
+        </Link>
+        {acRole(ac)}
       </h3>
       <div>
         מצב: <AcPower running={ac.running && !powerCut} />

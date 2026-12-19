@@ -32,7 +32,7 @@ DAY = datetime(2026, 7, 15)
 class SimulatedDay(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY.date().isoformat())
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY.date().isoformat())
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.old_transmit = commands.transmit
@@ -57,7 +57,7 @@ class SimulatedDay(unittest.TestCase):
     def run_day(self, seed_value, start, end, outside=(30, 38), events=()):
         """events: [(HH:MM, פונקציה שמקבלת את הסימולטור)]. מחזירה את החשדות שנפתחו: [(HH:MM, מזגן, סוג)]."""
         hh, mm = map(int, start.split(":"))
-        self.sim = Simulation(DAY.replace(hour=hh, minute=mm), seed=seed_value,
+        self.sim = Simulation(DAY.replace(hour=hh, minute=mm), data="demo", seed=seed_value,
                               outside_min=outside[0], outside_max=outside[1])
         end_min = int(end[:2]) * 60 + int(end[3:])
         events = sorted(((int(t[:2]) * 60 + int(t[3:]), fn) for t, fn in events), key=lambda e: e[0])

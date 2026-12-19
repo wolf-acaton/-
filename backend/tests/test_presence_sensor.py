@@ -36,7 +36,7 @@ def times(start, end, step=5):
 class PresenceTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
         self.old_env = {k: os.environ.get(k) for k in ("AKLIMA_DB", "AKLIMA_WEATHER_FETCH")}
         os.environ["AKLIMA_DB"] = str(self.path)
         os.environ["AKLIMA_WEATHER_FETCH"] = "off"
@@ -167,7 +167,7 @@ class TestWithSimulator(PresenceTestCase):
             from model import Simulation
         finally:
             sys.path.remove(str(SIMULATOR_DIR))
-        sim = Simulation(datetime(2026, 12, 17, 9, 55), seed=1)
+        sim = Simulation(datetime(2026, 12, 17, 9, 55), data="demo", seed=1)
         sim.command(f"{ROOM}-A", "on", setpoint=24)
         sim.set_fault("sensor", ROOM, "presence")  # החיישן מנותק
         for _ in range(95):  # 09:55 עד 11:30

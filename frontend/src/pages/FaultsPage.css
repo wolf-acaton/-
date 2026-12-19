@@ -80,3 +80,17 @@
 .faults-table bdi {
   white-space: nowrap;
 }
+
+/* ההודעה לטכנאי (#102) */
+.technician-message label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.technician-message textarea {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  margin-top: 4px;
+  font: inherit;
+}

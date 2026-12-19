@@ -281,6 +281,8 @@ def main(argv=None):
     p.add_argument("--outside-min", type=float, default=24.0)
     p.add_argument("--outside-max", type=float, default=33.0)
     p.add_argument("--schedule", help="JSON file with lessons per room (see README)")
+    p.add_argument("--demo", action="store_true",
+                   help="the 38 made-up rooms (with: python -m db.seed --demo) instead of the real ACs")
     p.add_argument("--at", action="append", metavar='"HH:MM command"',
                    help='run a command at a simulated time, e.g. --at "09:30 fault cooling 101-A"')
     p.add_argument("--quiet", action="store_true", help="hide remote events, show only important ones")
@@ -290,13 +292,14 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+    data = "demo" if args.demo else "real"
     schedule = None
     if args.schedule:
         from rooms import build_rooms
-        schedule = load_schedule_file(args.schedule, build_rooms())
+        schedule = load_schedule_file(args.schedule, build_rooms(data))
 
     sim = Simulation(make_start(args.start), seed=args.seed, outside_min=args.outside_min,
-                     outside_max=args.outside_max, schedule=schedule)
+                     outside_max=args.outside_max, schedule=schedule, data=data)
     end_min = hhmm_to_min(args.end)
     scripted = parse_at(args.at)
     lock = threading.Lock()

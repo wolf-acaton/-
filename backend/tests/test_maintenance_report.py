@@ -21,7 +21,7 @@ from maintenance_report import maintenance_report
 class MaintenanceReportBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         with connect(self.path) as conn:

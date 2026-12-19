@@ -15,7 +15,7 @@ from db.seed import seed
 class CardTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         from main import app

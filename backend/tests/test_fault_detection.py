@@ -44,7 +44,7 @@ def times(start, end, step=5):
 class FaultDetectionBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
         self.addCleanup(use_system_clock(self.path, default="2026-12-17T23:59:00"))  # tests/clock.py
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
@@ -444,7 +444,10 @@ class TestNoResponseToCommands(FaultDetectionBase):
         for t in ("09:05", "09:10"):
             self.send(t, a_amps=OFF, a_temp=24.0, room_temp=24.3, b_temp=24.0)
         self.assertEqual(self.ac_faults(), [])
-        self.assertEqual([a["type"] for a in self.alerts()], ["command_failed"])
+        # גם לא "פקודה לא בוצעה": אי אפשר לדעת, אז הפקודה נשארת "נשלחה" בלי אימות (#17, אחרי #49)
+        self.assertEqual(self.alerts(), [])
+        last = self.rows("SELECT status FROM commands WHERE ac_id = '101-B' ORDER BY id DESC LIMIT 1")[0]
+        self.assertEqual(last["status"], "sent")
 
     def test_relay_command_is_not_an_ac_fault(self):
         self.command("101-A", "relay_off")

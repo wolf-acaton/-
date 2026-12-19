@@ -1,10 +1,10 @@
 """הדגמה של יומן ההחלטות (אישיו #7): רושמת כמה פעולות ומדפיסה את היומן ואת שעות העבודה.
 
-מהתיקייה backend:
-    python -m db.seed
+מהתיקייה backend (עם נתוני הדמה: בבניין האמיתי אין 101-B ו-203-B, ועוד אין קונטקטורים):
+    python -m db.seed --demo
     python demo_decisions.py
 
-הפעולות נכתבות למסד הנתונים. כדי להתחיל נקי מריצים שוב python -m db.seed.
+הפעולות נכתבות למסד הנתונים. כדי להתחיל נקי מריצים שוב python -m db.seed --demo.
 """
 
 from db.database import connect

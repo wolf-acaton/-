@@ -20,7 +20,7 @@ def make_sample(path=SAMPLE_FILE):
     ages = {value: text for text, value in AGE_VALUES.items()}
     controls = {value: text for text, value in CONTROL_VALUES.items()}
     with tempfile.TemporaryDirectory() as tmp:  # מסד זמני, לא המסד שעובדים איתו
-        db, _ = seed(Path(tmp) / "sample.db")
+        db, _ = seed(Path(tmp) / "sample.db", data="demo")
         with connect(db) as conn:
             acs = conn.execute("SELECT * FROM acs ORDER BY id").fetchall()
 

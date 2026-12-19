@@ -30,7 +30,7 @@ NOW = datetime(2026, 12, 17, 12, 0)   # "היום" של הבדיקות. "אתמ�
 class AssistantBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo")
         self.env = mock.patch.dict(os.environ, {"AKLIMA_DB": str(self.path)})
         self.env.start()
         os.environ.pop("GEMINI_API_KEY", None)
@@ -273,6 +273,34 @@ class TestAnswers(AssistantBase):
         for bad in ("", "   ", "א" * 401):
             with self.assertRaises(assistant.QuestionError):
                 self.ask(bad)
+
+
+class TestRealBuilding(unittest.TestCase):
+    """בנתונים האמיתיים יש חדרים בלי מספר: קוד מהתג ("2C03") ושם ("תפוח")."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="real")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def parse(self, text):
+        with connect(self.path) as conn:
+            return assistant.parse_question(conn, text, NOW)
+
+    def test_room_by_name_or_code(self):
+        self.assertEqual(self.parse("מה המצב בחדר תפוח?").rooms, ["2C03"])
+        self.assertEqual(self.parse("ומה בתפוח?").rooms, ["2C03"])
+        self.assertEqual(self.parse("יש תקלות ב-2c03?").rooms, ["2C03"])
+        q = self.parse("יש תקלות במזגן 2C03-A?")
+        self.assertEqual((q.rooms, q.acs), ([], ["2C03-A"]))
+
+    def test_main_ac_not_decided_yet(self):
+        with connect(self.path) as conn:
+            _, facts = assistant.retrieve(conn, "מה המצב בחדר תפוח?", now=NOW)
+        self.assertIn("(תפוח)", facts[0].text)
+        self.assertIn("לא נקבע", facts[0].text)
 
 
 @unittest.skipIf(TestClient is None, "fastapi לא מותקן")

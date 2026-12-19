@@ -18,7 +18,7 @@ SAMPLE_FILE = Path(__file__).with_name("timetable_sample.json")
 
 def make_sample(path=SAMPLE_FILE):
     with tempfile.TemporaryDirectory() as tmp:  # מסד זמני, לא המסד שעובדים איתו
-        db, _ = seed(Path(tmp) / "sample.db")
+        db, _ = seed(Path(tmp) / "sample.db", data="demo")
         with connect(db) as conn:
             rows = conn.execute(
                 "SELECT room_id, start_time, end_time, subject FROM lessons ORDER BY room_id, start_time"
