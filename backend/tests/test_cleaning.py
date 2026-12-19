@@ -308,7 +308,7 @@ class TestApi(CleaningTestBase):
         self.assertEqual(self.ac("101-A")["hours_since_cleaning"], 0)
         card = self.client.get("/api/acs/AC-101-1", headers=self.headers("caretaker")).json()
         self.assertEqual(card["last_cleaning"], "2026-12-16")
-        self.assertEqual(card["cleanings"][0]["recorded_by"], "יהודה כהן")
+        self.assertEqual(card["cleanings"][0]["recorded_by"], "יהודה שרטר")
 
     def test_mark_cleaned_without_body(self):
         self.set_hours("101-A", 320)

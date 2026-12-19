@@ -129,7 +129,7 @@ class TestUsers(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
         res = self.client.put(f"/api/users/{me}", json={"role": "management"}, headers=self.admin)
         self.assertEqual(res.status_code, 400)
-        res = self.client.put(f"/api/users/{me}", json={"name": "יהודה כהן החדש"}, headers=self.admin)
+        res = self.client.put(f"/api/users/{me}", json={"name": "יהודה שרטר החדש"}, headers=self.admin)
         self.assertEqual(res.status_code, 200)
 
     def test_unknown_user(self):

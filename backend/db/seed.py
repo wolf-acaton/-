@@ -41,7 +41,7 @@ COMPUTER_ROOMS = 8
 
 USERS = [
     # name, username, role, grade name (for a secretary)
-    ("יהודה כהן", "caretaker", "caretaker", None),
+    ("יהודה שרטר", "caretaker", "caretaker", None),
     ("רחל לוי", "secretary_d", "secretary", "ד׳"),
     ("שרה כץ", "secretary_h", "secretary", "ה׳"),
     ("מרים פרידמן", "secretary_v", "secretary", "ו׳"),
