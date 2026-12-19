@@ -11,6 +11,7 @@ import commands
 from alerts import CARETAKER, EMPTY_ROOM, GRADE_SECRETARY, create_alert
 from db.database import connect
 from db.seed import seed
+from tests.clock import use_system_clock
 
 
 def reading(room_id, ts, a_amps=9.5):
@@ -27,6 +28,7 @@ class AlertScreenBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.addCleanup(use_system_clock(self.path, default="2026-12-17T23:59:00"))  # tests/clock.py
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
