@@ -36,7 +36,7 @@ export function temperatureText(temperature) {
   return temperature === null ? "לא ידוע" : `${temperature.toFixed(1)}°`;
 }
 
-// כרטיס של חדר אחד במפת הקומות. room: חדר כמו שהוא מגיע מ-useLiveRooms.
+// כרטיס של חדר אחד במפת הקומות (#18, בעיצוב של #108). room: חדר כמו שהוא מגיע מ-useLiveRooms.
 export default function RoomCard({ room }) {
   const { id, presence, temperature, sensors_stale, acs_running, acs } = room;
   const allFaulty = acs.length > 0 && acs.every((ac) => ac.status === "faulty");
@@ -45,43 +45,83 @@ export default function RoomCard({ room }) {
   let cardClass = "room-card";
   if (allFaulty) cardClass += " room-all-faulty";
   else if (runningEmpty) cardClass += " room-running-empty";
+  else if (acs_running === 0) cardClass += " room-off";
 
   return (
     <Link to={`/rooms/${id}`} className={cardClass}>
-      <h3>{roomTitle(room)}</h3>
-      <div>נוכחות: {presenceText(presence)}</div>
-      <div>טמפרטורה: {temperatureText(temperature)}</div>
+      <div className="room-top">
+        <h3>{roomTitle(room)}</h3>
+        <span className="room-presence" title="נוכחות">
+          {presence && <PersonIcon />}
+          {presence === null ? "נוכחות לא ידועה" : presence ? "יש בנות" : "ריק"}
+        </span>
+      </div>
+
+      <div className="room-temp">{temperature === null ? "–" : `${temperature.toFixed(1)}°`}</div>
+
+      <div className="room-foot">
+        <RoomStatus allFaulty={allFaulty} runningEmpty={runningEmpty} acsRunning={acs_running} />
+        {/* פס קטן לכל מזגן: טורקיז דולק, אדום תקול, אפור כבוי */}
+        <span className="ac-bars" aria-hidden="true">
+          {acs.map((ac) => (
+            <i key={ac.id} className={ac.status === "faulty" ? "bad" : ac.running ? "on" : ""} />
+          ))}
+        </span>
+      </div>
 
       <ul className="room-acs">
         {acs.map((ac) => (
           <li key={ac.id}>
-            <AcPower running={ac.running} /> <bdi>{ac.tag}</bdi>{acRole(ac)}{" "}
-            {ac.status !== "ok" && <Mark type={ac.status} />}
+            <AcPower running={ac.running} /> <bdi>{ac.tag}</bdi>
+            {acRole(ac)} {ac.status !== "ok" && <Mark type={ac.status} />}
             {ac.needs_check && <Mark type="check" />}
           </li>
         ))}
         {acs.length === 0 && <li>אין מזגנים</li>}
       </ul>
 
-      {allFaulty && <div className="mark mark-faulty">⛔ כל המזגנים תקולים</div>}
-      {runningEmpty && <Mark type="running-empty" />}
-      {sensors_stale && <Mark type="stale" />}
+      {(allFaulty || runningEmpty || sensors_stale) && (
+        <div className="room-marks">
+          {allFaulty && <span className="mark mark-faulty">⛔ כל המזגנים תקולים</span>}
+          {runningEmpty && <Mark type="running-empty" />}
+          {sensors_stale && <Mark type="stale" />}
+        </div>
+      )}
     </Link>
   );
 }
 
-// מקרא: מסביר את הסימונים של הכרטיס, עם אותם טקסטים וצבעים
+function PersonIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6" />
+    </svg>
+  );
+}
+
+// מה קורה בחדר, במילה אחת עם נקודת צבע
+function RoomStatus({ allFaulty, runningEmpty, acsRunning }) {
+  if (allFaulty) return <span className="room-status st-fault">כל המזגנים תקולים</span>;
+  if (runningEmpty) return <span className="room-status st-empty">דולק בחדר ריק</span>;
+  if (acsRunning > 0) {
+    return <span className="room-status st-on">{acsRunning === 1 ? "מזגן אחד פועל" : `${acsRunning} מזגנים פועלים`}</span>;
+  }
+  return <span className="room-status st-off">כבוי</span>;
+}
+
+// מקרא: מסביר את הצבעים ואת הסימונים של הכרטיס, עם אותם טקסטים וצבעים
 export function Legend() {
   return (
     <div className="legend">
-      <strong>מקרא:</strong>
-      <AcPower running />
-      <AcPower running={false} />
-      <Mark type="running-empty" />
+      <span className="room-status st-on">פועל</span>
+      <span className="room-status st-empty">דולק בחדר ריק</span>
+      <span className="room-status st-fault">תקלה</span>
+      <span className="room-status st-off">כבוי</span>
+      <span className="legend-sep" aria-hidden="true" />
       <Mark type="suspect" />
       <Mark type="faulty" />
       <Mark type="check" />
-      <span className="legend-all-faulty">כרטיס אדום: כל המזגנים בחדר תקולים</span>
       <Mark type="stale" />
     </div>
   );
