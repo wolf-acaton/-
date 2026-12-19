@@ -405,7 +405,8 @@ class TestRepairs(FaultsTestBase):
 
     def repairs(self):
         with connect(self.path) as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM repairs")]
+            return [dict(r) for r in conn.execute(
+                "SELECT id, fault_id, ac_id, work_done, cost, technician, date FROM repairs")]
 
     def test_repair_is_saved_and_fault_moves_to_testing(self):
         res = self.repair(cost=450.5, technician=" משה ", date="2026-01-05")

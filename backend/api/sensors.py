@@ -16,6 +16,7 @@ from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
 from remote_control import run_remote_rules
+from repair_check import run_repair_check
 from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
 from weather import refresh_forecast
@@ -51,6 +52,7 @@ def receive_readings(message: RoomMessage):
             saved = save_message(conn, message.model_dump())
             timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
             checks = process_reading(conn, message.room_id, message.timestamp)
+            repairs = run_repair_check(conn, message.room_id, message.timestamp)  # #45: בדיקה אחרי תיקון
             suspected = run_fault_detection(conn, message.room_id, message.timestamp)  # #32: חשד לתקלה
             night = run_night_shutdown(conn, message.timestamp)
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
@@ -67,7 +69,7 @@ def receive_readings(message: RoomMessage):
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
             "precooling": precooling, "sensor_faults": sensor_faults, "fault_suspects": suspected,
-            "cleaning_alerts": cleaning}
+            "cleaning_alerts": cleaning, "repair_checks": repairs}
 
 
 @router.get("/status")
