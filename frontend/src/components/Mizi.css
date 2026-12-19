@@ -1,0 +1,324 @@
+/* מיזי – עוזר הצ'אט (אישיו #101). הצבעים והמידות לפי האישיו. */
+
+.mizi {
+  --mizi-teal: #16566a;
+  --mizi-border: #d9e3e3;
+  --mizi-bg: #f7fafa;
+  --mizi-bot-msg: #e3eff1;
+  --mizi-online: #7fd1a8;
+  --mizi-offline: #a7b2b5;
+  position: fixed;
+  left: 20px; /* המסך מימין לשמאל: הפינה השמאלית התחתונה */
+  bottom: 20px;
+  z-index: 90; /* מתחת לחלון ההתראה הדחופה (100) */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end; /* ב-RTL: נצמד לשמאל */
+  gap: 10px;
+  font-family: inherit;
+}
+
+/* ---------- הרובוט בפינה ---------- */
+
+.mizi-bot {
+  width: 110px;
+  height: 110px;
+  padding: 6px;
+  border: 1px solid var(--mizi-border);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(22, 86, 106, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mizi-bot:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(22, 86, 106, 0.25);
+}
+
+.mizi-bot:focus-visible,
+.mizi-chat button:focus-visible,
+.mizi-input input:focus-visible {
+  outline: 3px solid #7fe3f2;
+  outline-offset: 2px;
+}
+
+.mizi-bot-art,
+.mizi-head-art {
+  display: block;
+}
+
+.mizi-bot-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* הנורה באנטנה: העיגול הראשון בציור. ירוקה כשמחובר, אפורה כשלא */
+.mizi svg > circle:nth-of-type(1) {
+  transition: fill 0.3s;
+}
+
+.mizi.is-offline svg > circle:nth-of-type(1) {
+  fill: var(--mizi-offline);
+}
+
+/* בזמן שמיזי חושב: העיניים (עיגולים 2–3) והנצנוץ שבהן (4–5) מהבהבים */
+.mizi svg > circle:nth-of-type(n + 2):nth-of-type(-n + 5) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mizi.is-thinking svg > circle:nth-of-type(n + 2):nth-of-type(-n + 5) {
+  animation: mizi-blink 0.9s ease-in-out infinite;
+}
+
+@keyframes mizi-blink {
+  0%, 60%, 100% { transform: scaleY(1); }
+  75% { transform: scaleY(0.1); }
+}
+
+/* ---------- בועת הצ'אט ---------- */
+
+.mizi-chat {
+  width: 290px;
+  max-width: calc(100vw - 40px);
+  max-height: min(480px, calc(100vh - 160px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--mizi-border);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(15, 47, 58, 0.2);
+  animation: mizi-pop 0.18s ease-out;
+  transform-origin: bottom left;
+}
+
+@keyframes mizi-pop {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.mizi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--mizi-teal);
+  color: #fff;
+}
+
+.mizi-head-art svg {
+  display: block;
+  width: 44px;
+  height: 34px;
+}
+
+.mizi-head strong {
+  font-size: 1.05em;
+}
+
+.mizi-state {
+  margin-inline-start: auto; /* ב-RTL: לצד שמאל של הכותרת */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85em;
+}
+
+.mizi-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mizi-offline);
+}
+
+.mizi.is-online .mizi-dot {
+  background: var(--mizi-online);
+}
+
+/* ---------- ההודעות ---------- */
+
+.mizi-messages {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--mizi-bg);
+}
+
+.mizi-msg {
+  max-width: 86%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 0.92em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mizi-msg p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* מיזי מימין, השואלת משמאל (המסך מימין לשמאל) */
+.mizi-assistant {
+  align-self: flex-start;
+  background: var(--mizi-bot-msg);
+  color: #0f2f3a;
+  border-start-start-radius: 4px;
+}
+
+.mizi-user {
+  align-self: flex-end;
+  background: var(--mizi-teal);
+  color: #fff;
+  border-start-end-radius: 4px;
+}
+
+.mizi-offline,
+.mizi-error {
+  background: #fff4e5;
+  color: #5c3b00;
+}
+
+.mizi-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 0.78em;
+  color: #4d6b73;
+}
+
+.mizi-source {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--mizi-border);
+  color: var(--mizi-teal);
+  text-decoration: none;
+}
+
+a.mizi-source:hover {
+  border-color: var(--mizi-teal);
+}
+
+.mizi-notice {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #eef1f2;
+  color: #4d5a5e;
+  font-size: 0.82em;
+  line-height: 1.4;
+}
+
+.mizi-examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mizi-examples button {
+  padding: 5px 10px;
+  border: 1px solid var(--mizi-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--mizi-teal);
+  font: inherit;
+  font-size: 0.82em;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mizi-examples button:hover {
+  border-color: var(--mizi-teal);
+}
+
+/* שלוש נקודות בזמן שמיזי חושב */
+.mizi-typing {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.mizi-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mizi-teal);
+  opacity: 0.4;
+  animation: mizi-dots 1s infinite;
+}
+
+.mizi-typing span:nth-child(2) { animation-delay: 0.15s; }
+.mizi-typing span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes mizi-dots {
+  0%, 100% { opacity: 0.3; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* ---------- שורת הכתיבה ---------- */
+
+.mizi-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--mizi-border);
+  background: #fff;
+}
+
+.mizi-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--mizi-border);
+  border-radius: 20px;
+  font: inherit;
+  font-size: 0.92em;
+  background: var(--mizi-bg);
+}
+
+.mizi-input button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: var(--mizi-teal);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.mizi-input button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mizi-input button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mizi-chat,
+  .mizi-typing span,
+  .mizi.is-thinking svg > circle {
+    animation: none !important;
+  }
+}

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api import (acs, alerts, auth, cleaning, commands, decisions, faults, live, reports, rooms, savings,
+from api import (acs, alerts, assistant, auth, cleaning, commands, decisions, faults, live, reports, rooms, savings,
                  sensors, settings, timetable, users, weather)
 from db.upgrade import upgrade
 
@@ -42,6 +42,7 @@ app.include_router(reports.router)
 app.include_router(users.router)
 app.include_router(timetable.router)
 app.include_router(weather.router)
+app.include_router(assistant.router)
 
 
 @app.get("/api/health")
