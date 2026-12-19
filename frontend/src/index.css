@@ -201,3 +201,23 @@ tr.inactive td {
   display: inline-block;
   margin: 4px 0;
 }
+
+/* התראה דחופה (#46): שני המזגנים בחדר תקולים */
+.urgent-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #b00020;
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: bold;
+  vertical-align: middle;
+}
+
+.popup-urgent {
+  border: 4px solid #b00020;
+}
+
+tr.urgent td {
+  background: #fde0e3;
+}
