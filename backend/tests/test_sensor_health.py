@@ -29,6 +29,9 @@ class TestSensorHealth(unittest.TestCase):
         faults._now = lambda: self.clock
         with connect(self.path) as conn:
             conn.execute("DELETE FROM lessons")
+            # בלי שיעורים, נוכחות בחדר מפעילה את BR-08 (#43) ושולחת התראת "נוכחות בלי שיעור".
+            # הבדיקות כאן על תקינות החיישנים, ולכן הכלל כבוי.
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-08'")
             conn.execute("UPDATE acs SET has_current_sensor = 1 WHERE id = '101-A'")
             conn.execute("UPDATE acs SET has_current_sensor = 0 WHERE id = '101-B'")
         from main import app
