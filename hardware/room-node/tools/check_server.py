@@ -39,6 +39,8 @@ def validate(msg):
             datetime.fromisoformat(msg["timestamp"])
         except (TypeError, ValueError):
             problems.append("'timestamp' is not ISO format (2026-12-17T09:30:00)")
+    if "command_url" in msg and not str(msg["command_url"]).startswith("http://"):
+        problems.append("'command_url' must look like http://<ip>:8100")
     if "presence" in msg and not isinstance(msg["presence"], bool):
         problems.append("'presence' must be true or false")
     if "room_temp" in msg and not isinstance(msg["room_temp"], (int, float)):

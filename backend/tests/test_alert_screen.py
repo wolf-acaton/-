@@ -11,6 +11,7 @@ import commands
 from alerts import CARETAKER, EMPTY_ROOM, GRADE_SECRETARY, create_alert
 from db.database import connect
 from db.seed import seed
+from tests.clock import use_system_clock
 
 
 def reading(room_id, ts, a_amps=9.5):
@@ -27,6 +28,7 @@ class AlertScreenBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
+        self.addCleanup(use_system_clock(self.path, default="2026-12-17T23:59:00"))  # tests/clock.py
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
@@ -90,6 +92,23 @@ class TestRespond(AlertScreenBase):
             last = conn.execute("SELECT action, source FROM decisions WHERE ac_id = '101-A' "
                                 "ORDER BY id DESC LIMIT 1").fetchone()
         self.assertEqual((last["action"], last["source"]), ("off", "dashboard"))
+
+    def test_turn_off_in_monitoring_mode_says_nothing_was_sent(self):
+        self.client.post("/api/sensors/readings", json=reading("101", "2026-12-17T12:00:00"))
+        with connect(self.path) as conn:
+            conn.execute("UPDATE settings SET value = '1' WHERE key = 'monitoring_only'")
+        self.empty_room_alert()
+        res = self.respond("caretaker", self.my_alerts("caretaker")[0]["id"], "turn_off")
+        self.assertEqual((res.status_code, res.json()["turned_off"], self.sent), (200, [], []))
+        self.assertIn("מעקב בלבד", res.json()["alert"]["outcome"])
+
+    def test_turn_off_that_did_not_reach_the_room_says_so(self):
+        commands.transmit = lambda payload, url: False
+        self.client.post("/api/sensors/readings", json=reading("101", "2026-12-17T12:00:00"))
+        self.empty_room_alert()
+        res = self.respond("caretaker", self.my_alerts("caretaker")[0]["id"], "turn_off")
+        self.assertEqual(res.json()["turned_off"], [])
+        self.assertIn("לא ענה", res.json()["alert"]["outcome"])
 
     def test_keep_on_sends_nothing(self):
         self.empty_room_alert()

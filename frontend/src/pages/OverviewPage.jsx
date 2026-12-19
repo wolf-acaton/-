@@ -2,13 +2,13 @@
 // השרת מסנן: מזכירה מקבלת רק את הקומה ואת התקלות של השנתון שלה, ההנהלה מקבלת הכול.
 
 import { Link } from "react-router-dom";
-import { alertLabel } from "../alerts.jsx";
+import { UrgentBadge, alertLabel } from "../alerts.jsx";
 import { useAuth } from "../useAuth.jsx";
 import { usePolling } from "../usePolling.js";
 import { Place, Status, formatTime } from "./FaultsPage.jsx";
 import "./FaultsPage.css";
 
-const FAULT_UPDATES = ["fault_suspect", "fault_closed"];
+const FAULT_UPDATES = ["fault_suspect", "room_all_faulty", "fault_closed"];
 const MAX_UPDATES = 10;
 
 function Loaded({ source, children }) {
@@ -101,7 +101,7 @@ function FaultUpdates() {
             <ul>
               {updates.map((a) => (
                 <li key={a.id}>
-                  {formatTime(a.timestamp)} – <strong>{alertLabel(a.type)}</strong>: {a.message}
+                  {formatTime(a.timestamp)} – <UrgentBadge alert={a} /> <strong>{alertLabel(a.type)}</strong>: {a.message}
                 </li>
               ))}
             </ul>

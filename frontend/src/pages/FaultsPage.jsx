@@ -45,7 +45,13 @@ export function Place({ fault }) {
       <Link to={`/rooms/${fault.room_id}`}>חדר {fault.room_id}</Link>
       <div>
         {fault.kind === "ac" ? "מזגן " : "חיישן "}
-        <bdi>{fault.kind === "ac" ? fault.ac_tag : (SENSOR_LABELS[fault.sensor] ?? fault.sensor)}</bdi>
+        {fault.kind === "ac" ? (
+          <Link to={`/ac/${encodeURIComponent(fault.ac_tag)}`}>
+            <bdi>{fault.ac_tag}</bdi>
+          </Link>
+        ) : (
+          <bdi>{SENSOR_LABELS[fault.sensor] ?? fault.sensor}</bdi>
+        )}
       </div>
     </>
   );

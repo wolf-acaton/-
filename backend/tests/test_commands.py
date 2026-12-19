@@ -10,6 +10,7 @@ import commands
 from commands import CommandError, send_command
 from db.database import connect
 from db.seed import seed
+from tests.clock import use_system_clock
 
 ON_AMPS = 9.8
 OFF_AMPS = 0.05
@@ -33,12 +34,21 @@ class TestCommands(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
+        self.addCleanup(use_system_clock(self.path, default="2026-12-17T23:59:00"))  # tests/clock.py
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
+        # הבדיקות כאן על שליחת פקודות, לא על הקירור מראש (#20): בנתוני הדמה יש שיעור בחדר 101
+        # ב-08:50–09:35, ובלי זה BR-03 מדליק מזגן בקריאה של 09:00 ומוסיף פקודה שהבדיקות לא מצפות לה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code IN ('BR-01', 'BR-02', 'BR-03')")
         self.sent = []
         self.old_transmit = commands.transmit
         self.urls = []
         commands.transmit = lambda payload, url: self.urls.append(url) or self.sent.append(payload) or True
+        # הכלל של #20 (BR-03) מדליק מזגן בשיעור כשבחדר מעל 24°, וקריאת הפתיחה כאן היא 27° בזמן שיעור.
+        # הבדיקות כאן סופרות פקודות, אז מכבים אותו כדי שלא תצא פקודה נוספת שאינה חלק מהבדיקה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-03'")
         from main import app
         self.client = TestClient(app)
         self.send_reading("101", "2026-12-17T09:00:00", OFF_AMPS)
@@ -90,9 +100,18 @@ class TestCommands(unittest.TestCase):
 
         self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
         self.assertEqual(self.status_of(result["command_id"])["status"], "failed")
-        alerts = self.rows("SELECT type, ac_id, recipient_role FROM alerts")
-        self.assertEqual(alerts, [{"type": "command_failed", "ac_id": "101-A", "recipient_role": "caretaker"}])
-        self.assertEqual(len(self.sent), 2)
+        # המזגן לא הגיב לשתי פקודות, והזרם והטמפרטורה מסכימים: נפתח חשד לתקלה (#32),
+        # וההתראה על החשד מחליפה את ההתראה "פקודה לא בוצעה"
+        # (בלי תזכורות #42: הן לפי שעון השרת, והתאריך בטסט כבר עבר)
+        alerts = self.rows("SELECT type, ac_id, recipient_role FROM alerts WHERE type != 'fault_reminder' "
+                           "ORDER BY recipient_role")
+        self.assertEqual(alerts, [{"type": "fault_suspect", "ac_id": "101-A", "recipient_role": "caretaker"},
+                                  {"type": "fault_suspect", "ac_id": "101-A", "recipient_role": "secretary"}])
+        faults = self.rows("SELECT ac_id, source, status FROM faults")
+        self.assertEqual(faults, [{"ac_id": "101-A", "source": "auto", "status": "suspect"}])
+        self.assertEqual(len([p for p in self.sent if p["ac_id"] == "101-A"]), 2)
+        # ברגע החשד המזגן השני בחדר מופעל (#33)
+        self.assertEqual([(p["ac_id"], p["action"]) for p in self.sent if p["ac_id"] != "101-A"], [("101-B", "on")])
         ac = self.rows("SELECT is_on FROM acs WHERE id = '101-A'")[0]
         self.assertEqual(ac["is_on"], 0)
 
@@ -165,6 +184,18 @@ class TestCommands(unittest.TestCase):
         self.command("101-A", "on")
         self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
         self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.31:8100"])
+
+    def test_malformed_board_address_is_ignored(self):
+        for url in ("http://192.168.1.5:80x", "http://", "https://:8100"):
+            msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+            msg["command_url"] = url
+            self.assertEqual(self.client.post("/api/sensors/readings", json=msg).status_code, 200, url)
+        self.command("101-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+    def test_malformed_url_does_not_break_sending(self):
+        commands.transmit = self.old_transmit
+        self.assertFalse(commands.transmit({"ac_id": "101-A", "action": "off"}, "http://192.168.1.5:80x"))
 
     def test_bad_board_address_is_ignored(self):
         msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)

@@ -40,8 +40,6 @@ SETTING_KINDS = {
     "evening_ends": "time",
     "kwh_price": "price",
     "monitoring_only": "flag",
-    "holiday_closed_from": "time",
-    "holiday_closed_until": "time",
 }
 
 
@@ -164,8 +162,6 @@ def update_rule(conn, code, changes):
     params, is_active = json.loads(rule["params"]), bool(rule["is_active"])
     if "params" in changes:
         params = _updated_params(code, params, changes["params"])
-        if "on_at" in params and "off_at" in params and params["off_at"] >= params["on_at"]:
-            raise SettingsError(f"בכלל {code} טמפרטורת הכיבוי צריכה להיות נמוכה מטמפרטורת ההדלקה")
     if "is_active" in changes:
         is_active = _updated_active(rule, changes["is_active"])
     params_json = json.dumps(params, ensure_ascii=False)

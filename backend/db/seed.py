@@ -73,11 +73,12 @@ RULES = [
     ("BR-07", "חזרה לחדר", "A",
      {"only_after_system_off": True}, 1, None),
     ("BR-08", "הפסקה", "A",
-     {"short_break_max_min": 15}, 1, None),
+     {"short_break_max_min": 15, "stayed_off_after_min": 15}, 1, None),
     ("BR-09", "מזגן אחד מספיק", "A",
      {"two_acs_from": 27, "two_acs_from_computer_room": 26}, 1, None),
     ("BR-10", "הגנה על חדרי מחשבים", "A",
-     {"on_at": 30, "off_at": 28}, 1, "בכל שעה, חוץ משבת וחג (השעות בהגדרות)"),
+     {"on_at": 30, "off_at": 28, "active_from": "00:00", "active_until": "00:00"}, 1,
+     "כששתי השעות שוות, הכלל פועל כל היום"),
     ("BR-11", "תוקף פקודה מהלוח", "A",
      {"valid_min": 60}, 1, None),
     ("BR-12", "כיבוי לילה", "A",
@@ -96,7 +97,8 @@ RULES = [
     ("BR-21", "הכפתור \"להשאיר פועל\"", "A",
      {"valid_until": "end_of_lesson"}, 1, None),
     ("BR-14", "חשד לתקלה", "B",
-     {"no_temp_drop_min": 20, "commands_without_response": 2, "sources_needed": 2}, 1, None),
+     {"no_temp_drop_min": 20, "commands_without_response": 2, "sources_needed": 2,
+      "abnormal_amps_percent": 150, "abnormal_min": 15}, 1, None),
     ("BR-15", "תזכורת ניקוי", "B",
      {"every_work_hours": 300}, 1, "לאמת עם טכנאי"),
     ("BR-16", "המלצה להחליף", "B",
@@ -105,7 +107,7 @@ RULES = [
     ("BR-18b", "סימן חיים של חיישן", "B",
      {"send_every_min": 5, "sensor_fault_after_min": 15}, 1, None),
     ("BR-19b", "בדיקה אחרי תיקון", "B",
-     {"check_on_next_run": True}, 1, None),
+     {"check_on_next_run": True, "check_min": 15}, 1, None),
     ("BR-20b", "תזכורות על תקלות פתוחות", "B",
      {"suspect_hours": 24, "open_days": 3}, 1, None),
 ]
@@ -116,8 +118,6 @@ SETTINGS = [
     ("kwh_price", "0.64", "מחיר קוט\"ש בש\"ח (ערך דמה, לעדכן)"),
     ("monitoring_only", "0", "מצב \"מעקב בלבד\": 1 = פעיל"),
     ("evening_ends", "07:00", "סוף הערב בבוקר: עד השעה הזאת התראות נשמרות ל\"התראות הערב\" (BR-20a)"),
-    ("holiday_closed_from", "14:00", "ערב שבת וחג: מהשעה הזאת המערכת סגורה (בלי הגנה על חדרי מחשבים)"),
-    ("holiday_closed_until", "21:00", "מוצאי שבת וחג: מהשעה הזאת המערכת חוזרת לפעול"),
 ]
 
 

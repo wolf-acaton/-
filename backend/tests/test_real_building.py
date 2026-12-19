@@ -17,7 +17,7 @@ SIMULATOR = Path(__file__).resolve().parents[2] / "hardware" / "simulator"
 sys.path.insert(0, str(SIMULATOR))
 
 import commands  # noqa: E402
-from computer_rooms import run_computer_room_protection  # noqa: E402
+from computer_room_protection import run_computer_room_protection  # noqa: E402
 from alerts import CARETAKER, GRADE_SECRETARY, MANAGEMENT, create_alert, is_evening_for_room  # noqa: E402
 from auth.permissions import can_control_room, can_see_room, visible_rooms_sql  # noqa: E402
 from db.database import connect  # noqa: E402
@@ -44,7 +44,7 @@ class TestRealBuildingDay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
-        cls.path, _ = seed(Path(cls.tmp) / "test.db", lessons_date=DAY)
+        cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date=DAY)
         cls.sim = Simulation(datetime.fromisoformat(f"{DAY}T07:00:00"), seed=3)
         cls.sent = []
         cls.night_actions = []
@@ -154,7 +154,7 @@ class TestRealBuildingRules(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
 
     def visible(self, conn, username):
         sql, params = visible_rooms_sql(user(conn, username))

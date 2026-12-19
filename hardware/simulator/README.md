@@ -30,7 +30,7 @@ python hardware/simulator/simulator.py
 | `--start 07:30 --end 22:30` | שעות היום המדומה |
 | `--no-send` | לא שולחים לשרת (למשל לפני שאישיו #8 מוכנה) |
 | `--log readings.jsonl` | שומרים כל קריאה לקובץ |
-| `--server URL` | לאן שולחים. ברירת מחדל: `http://localhost:8000/api/sensors/readings` |
+| `--server URL` | לאן שולחים. ברירת מחדל: `http://127.0.0.1:8000/api/sensors/readings` |
 | `--port 8100` | הפורט שבו הסימולטור מקבל פקודות מהשרת |
 | `--seed 2` | יום אחר. אותו seed = בדיוק אותו יום |
 | `--demo` | 38 החדרים המומצאים במקום הבניין האמיתי (יחד עם `python -m db.seed --demo`) |
@@ -67,6 +67,7 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 | `remote 101-A on` / `off` / `22` | מישהי בכיתה לוחצת על השלט |
 | `cmd 101-A on` / `off` / `22` | פקודה כאילו מהשרת (IR) |
 | `cmd 101-A off relay` | פתיחת הקונטקטור (רק במזגנים עם ממסר) |
+| `backup 101` | מה הרכיב בחדר יודע ועושה בלי שרת (אישיו #16) |
 | `speed 120`, `pause`, `resume`, `quit` | שליטה בהרצה |
 
 ## הבניין
@@ -109,7 +110,7 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 
 ## מה השרת יכול לשלוח לסימולטור
 
-הסימולטור מאזין ב-`http://localhost:8100`:
+הסימולטור מאזין ב-`http://127.0.0.1:8100`:
 
 | בקשה | גוף | מה עושה |
 |---|---|---|
@@ -148,4 +149,5 @@ python -m unittest -v
 | `simulator.py` | ההרצה, הפקודות, השליחה לשרת וה-API |
 | `model.py` | החדרים, המזגנים, הטמפרטורות, השלט והתקלות |
 | `rooms.py` | רשימת החדרים ומערכת השעות |
-| `test_simulator.py` | בדיקות |
+| `room_backup.py` | הגיבוי בלי שרת (אישיו #16): כיבוי הלילה ו-BR-10 כשהשרת לא עונה. ההסבר ב-README הראשי |
+| `test_simulator.py`, `test_offline_backup.py` | בדיקות |

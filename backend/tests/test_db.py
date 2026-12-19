@@ -18,7 +18,7 @@ class TestSeed(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
-        cls.path, cls.counts = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
+        cls.path, cls.counts = seed(Path(cls.tmp) / "test.db", data="demo", data="demo", lessons_date="2026-12-17")
 
     @classmethod
     def tearDownClass(cls):

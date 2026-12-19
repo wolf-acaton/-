@@ -24,7 +24,7 @@ COMPUTER_KW = 3.5
 class SavingsTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", data="demo", lessons_date="2026-12-17")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         from main import app
@@ -246,9 +246,26 @@ class TestApi(SavingsTestBase):
         self.readings("2026-01-01", "401-A", on=(0, 24), hours=(8, 9))
         self.assertEqual(cost(), round((2 * CLASSROOM_KW + COMPUTER_KW) * PRICE, 2))
         self.readings("2026-01-01", on=(0, 24), present=(0, 24), hours=(9, 10), other_on=(0, 24))
+        self.readings("2026-01-01", "401-A", on=(0, 24), hours=(9, 10))
         self.assertEqual(cost(), round(COMPUTER_KW * PRICE, 2))               # נכנסו בנות ל-101
-        self.readings("2026-01-01", "401-A", hours=(9, 10))
+        self.readings("2026-01-01", "401-A", hours=(10, 11))
         self.assertEqual(cost(), 0)                                          # כיבוי
+
+    def test_live_meter_skips_rooms_without_fresh_data_and_counts_missing_power(self):
+        headers = self.login("caretaker")
+        floors = lambda: self.client.get("/api/floors", headers=headers).json()
+        with connect(self.path) as conn:
+            conn.execute("UPDATE acs SET power_kw = NULL WHERE id = '102-A'")
+        self.readings("2026-01-01", on=(0, 24), hours=(8, 9))                # 101-A, החיישנים הפסיקו ב-09:00
+        self.readings("2026-01-01", "102-A", on=(0, 24), hours=(8, 9))
+        self.readings("2026-01-01", "401-A", on=(0, 24), hours=(9, 10))      # רק חדר 401 עדיין שולח
+        f1, f4 = floors()[0], floors()[3]
+        self.assertEqual((f1["acs_running_in_empty_rooms"], f1["empty_rooms_cost_per_hour"]), (0, 0))
+        self.assertEqual(round(f4["empty_rooms_cost_per_hour"], 2), round(COMPUTER_KW * PRICE, 2))
+        self.readings("2026-01-01", "102-A", on=(0, 24), hours=(9, 10))
+        f1 = floors()[0]
+        self.assertEqual((f1["acs_running_in_empty_rooms"], f1["empty_rooms_acs_without_power"]), (1, 1))
+        self.assertEqual(f1["empty_rooms_cost_per_hour"], 0)
 
 
 if __name__ == "__main__":
