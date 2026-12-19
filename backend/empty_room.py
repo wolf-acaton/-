@@ -19,6 +19,7 @@ from alerts import CARETAKER, EMPTY_ROOM, GRADE_SECRETARY, create_alert, same_ev
 from api.settings import read_rule
 from board_command import board_command_ended, rules_may_act
 from commands import send_command
+from decision_log import last_on_off
 from room_state import room_state
 
 RULE = "BR-06"
@@ -87,15 +88,8 @@ def _kept_on(conn, room_id, lesson):
     return row is not None
 
 
-def _last_on_off(conn, ac_id):
-    return conn.execute(
-        "SELECT * FROM decisions WHERE ac_id = ? AND action IN ('on', 'off') ORDER BY id DESC LIMIT 1",
-        (ac_id,),
-    ).fetchone()
-
-
 def _turned_off_for_empty_room(conn, ac_id, since):
-    last = _last_on_off(conn, ac_id)
+    last = last_on_off(conn, ac_id)
     return (last is not None and last["action"] == "off" and last["rule_code"] == RULE
             and not last["would_do"] and last["timestamp"] >= _iso(since))
 

@@ -129,7 +129,8 @@ CREATE TABLE alerts (
     message            TEXT NOT NULL,
     outcome            TEXT,                       -- מה קרה בסוף
     is_read            INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
-    is_evening         INTEGER NOT NULL DEFAULT 0 CHECK (is_evening IN (0, 1))   -- "התראות הערב"
+    is_evening         INTEGER NOT NULL DEFAULT 0 CHECK (is_evening IN (0, 1)),  -- "התראות הערב"
+    is_urgent          INTEGER NOT NULL DEFAULT 0 CHECK (is_urgent IN (0, 1))    -- התראה דחופה (#46, FR-32)
 );
 CREATE INDEX idx_alerts_time ON alerts(timestamp);
 
@@ -180,7 +181,8 @@ CREATE TABLE repairs (
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
-    date        TEXT NOT NULL
+    date        TEXT NOT NULL,
+    check_from  TEXT                               -- הבדיקה אחרי התיקון (#45) מסתכלת על קריאות מאחרי הזמן הזה (שעון הקריאות)
 );
 
 -- ניקוי

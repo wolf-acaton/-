@@ -27,6 +27,7 @@ def alert_out(row):
         "outcome": row["outcome"],
         "is_read": bool(row["is_read"]),
         "is_evening": bool(row["is_evening"]),
+        "is_urgent": bool(row["is_urgent"]),
         "needs_response": needs_response,
         "countdown_minutes": EMPTY_ROOM_MINUTES_TO_OFF if countdown else None,
     }

@@ -44,6 +44,13 @@ def running_by_sensors(current_amps, temp_near_ac, room_temp):
     return None
 
 
+def main_working_ac(acs):
+    """המזגן הראשי, ואם הוא תקול – השני. None אם כולם תקולים. acs: רשימת "acs" של room_state."""
+    working = [ac for ac in acs if ac["status"] != "faulty"]
+    working.sort(key=lambda ac: not ac["is_main"])
+    return working[0] if working else None
+
+
 def power_connected(conn, ac, by_sensors, reading_time):
     """האם החשמל של המזגן מחובר, לפי פקודת הממסר האחרונה (אישיו #24).
 

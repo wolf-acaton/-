@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import commands
 from db.database import connect
 from db.seed import seed
+from tests.clock import use_system_clock
 
 DAY = "2026-12-17"
 ROOM = "201"
@@ -20,6 +21,7 @@ class TestEmptyRoom(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.addCleanup(use_system_clock(self.path, default="2026-12-17T23:59:00"))  # tests/clock.py
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []

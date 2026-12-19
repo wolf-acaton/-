@@ -13,10 +13,11 @@ from starlette.datastructures import UploadFile
 from ac_cards import CardError, create_ac, update_ac
 from ac_import import ImportFailed, import_acs
 from auth.current_user import get_current_user
-from auth.permissions import CARETAKER, can_see_room
+from auth.permissions import CARETAKER, MANAGEMENT, can_see_room
 from db.database import connect
 from decision_log import get_work_hours
 from faults import STATUS_LABELS, get_history, list_faults
+from replacement import reasons_for, replacement_report
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 # כדי שב-/docs יופיע כפתור לבחירת קובץ
@@ -110,6 +111,15 @@ def edit_ac(tag: str, data: dict = Body(...), user=Depends(get_current_user)):
     return ac_card(tag, user)
 
 
+@router.get("/replacements")
+def replacements(user=Depends(get_current_user)):
+    """דוח המזגנים שמומלץ להחליף (#47), לאב הבית ולהנהלה."""
+    if user["role"] not in (CARETAKER, MANAGEMENT):
+        raise HTTPException(status_code=403, detail="הדוח מוצג לאב הבית ולהנהלה")
+    with connect() as conn:
+        return replacement_report(conn)
+
+
 @router.get("/{tag}")
 def ac_card(tag: str, user=Depends(get_current_user)):
     """הכרטיס של מזגן אחד, לפי התג שעל המדבקה (AC-101-1)."""
@@ -144,4 +154,5 @@ def ac_card(tag: str, user=Depends(get_current_user)):
             "faults": _faults(conn, ac["id"]),
             "repairs": [dict(r) for r in repairs],
             "cleanings": [dict(c) for c in cleanings],
+            "replacement_reasons": reasons_for(conn, ac),
         }

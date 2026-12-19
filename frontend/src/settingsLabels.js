@@ -43,6 +43,7 @@ export const PARAM_LABELS = {
   send_every_min: "שליחה כל (דקות)",
   sensor_fault_after_min: "תקלת חיישן אחרי (דקות)",
   check_on_next_run: "בדיקה בהפעלה הבאה",
+  check_min: "משך הבדיקה אחרי תיקון (דקות)",
   suspect_hours: "חשד שלא טופל (שעות)",
   open_days: "תקלה פתוחה בלי עדכון (ימים)",
 };

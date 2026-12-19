@@ -26,6 +26,7 @@ from api.settings import read_rule
 from board_command import rules_may_act
 from commands import send_command
 from computer_room_protection import acs_kept_on
+from decision_log import last_on_off
 from room_state import room_state
 
 RULE = "BR-08"
@@ -119,16 +120,9 @@ def _no_lesson_alert(conn, room_id, now):
 
 # ---------- כיבוי ----------
 
-def _last_on_off(conn, ac_id):
-    return conn.execute(
-        "SELECT * FROM decisions WHERE ac_id = ? AND action IN ('on', 'off') ORDER BY id DESC LIMIT 1",
-        (ac_id,),
-    ).fetchone()
-
-
 def _left_on_from_lesson(conn, ac_id, lesson_end, now):
     """המזגן דולק כי נשאר מהשיעור, ולא כי מישהי הדליקה אותו בכוונה."""
-    last = _last_on_off(conn, ac_id)
+    last = last_on_off(conn, ac_id)
     if last is None:
         return True  # אין החלטה ביומן: כמו בכיבוי של חדר ריק (#21)
     if last["action"] != "on":
