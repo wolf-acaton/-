@@ -15,7 +15,9 @@ from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from offline_backup import backup_settings, record_offline_actions
+from one_ac import run_one_ac
 from precooling import run_precooling
+from presence_sensor import run_presence_sensor
 from remote_control import run_remote_rules
 from repair_check import run_repair_check
 from sensor_health import run_sensor_health
@@ -65,7 +67,9 @@ def receive_readings(message: RoomMessage):
             breaks = run_breaks(conn, message.room_id, message.timestamp)
             remote = run_remote_rules(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
+            one_ac = run_one_ac(conn, message.room_id, message.timestamp)  # #29: מזגן אחד מספיק
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
+            presence_alerts = run_presence_sensor(conn, message.room_id, message.timestamp)  # #30
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
             backup = backup_settings(conn, message.room_id, message.timestamp)  # אחרון, כדי לשלוח את המצב אחרי כל הכללים
     except ReadingError as e:
@@ -74,8 +78,9 @@ def receive_readings(message: RoomMessage):
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
-            "precooling": precooling, "sensor_faults": sensor_faults, "fault_suspects": suspected,
-            "cleaning_alerts": cleaning, "repair_checks": repairs,
+            "precooling": precooling, "one_ac": one_ac, "sensor_faults": sensor_faults,
+            "fault_suspects": suspected, "cleaning_alerts": cleaning, "repair_checks": repairs,
+            "presence_sensor": presence_alerts,
             "offline_actions": offline, "backup": backup}
 
 

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from api.settings import read_rule
 from faults import create_fault
+from presence_sensor import NO_AUTO_OFF_NOTE
 from room_state import RUNNING_MIN_AMPS, RUNNING_MIN_TEMP_DROP
 
 RULE = "BR-18b"
@@ -68,6 +69,8 @@ def _silent_sensors(conn, room_id, now, limit):
         minutes = _minutes(since, now)
         if minutes >= limit:
             what = f"לא הגיע נתון {minutes} דקות" if last else f"לא הגיע ממנו אף נתון מאז {since[11:16]}"
+            if name == "presence":
+                what += f". {NO_AUTO_OFF_NOTE}"  # אישיו #30: אב הבית יודע שהכיבוי האוטומטי בחדר מושהה
             done += _open(conn, room_id, name, what, now)
     return done
 

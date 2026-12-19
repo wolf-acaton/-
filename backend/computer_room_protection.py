@@ -16,7 +16,7 @@ from datetime import datetime
 
 from api.settings import read_rule
 from commands import send_command
-from room_state import room_state
+from room_state import main_working_ac, room_state
 
 RULE = "BR-10"
 
@@ -57,18 +57,11 @@ def _send(conn, ac_id, action, reason):
     return (ac_id, action)
 
 
-def _ac_to_turn_on(acs):
-    """המזגן הראשי, ואם הוא תקול – השני. None אם כולם תקולים."""
-    working = [ac for ac in acs if ac["status"] != "faulty"]
-    working.sort(key=lambda ac: not ac["is_main"])
-    return working[0] if working else None
-
-
 def _turn_on_if_hot(conn, state, on_at):
     temp = state["temperature"]
     if temp is None or temp < on_at or any(ac["running"] for ac in state["acs"]):
         return []
-    ac = _ac_to_turn_on(state["acs"])
+    ac = main_working_ac(state["acs"])
     if ac is None:
         return []
     return [_send(conn, ac["id"], "on", f"הגנה על חדר מחשבים: החדר ריק וחם ({temp:g}°)")]
