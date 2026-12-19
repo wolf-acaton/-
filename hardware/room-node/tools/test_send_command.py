@@ -37,7 +37,7 @@ class TestAgainstSimulator(unittest.TestCase):
     """The board answers like the simulator, so the same command must work on the simulator."""
 
     def setUp(self):
-        self.sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
+        self.sim = Simulation(datetime(2026, 6, 15, 9, 0), data="demo", seed=1)
         control = {"speed": 0, "paused": True, "quit": False}
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.sim, threading.Lock(), control))
         self.url = f"http://127.0.0.1:{self.http.server_address[1]}"

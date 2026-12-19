@@ -196,9 +196,9 @@ def _save(conn, ac, now):
         return False
     conn.execute(
         """INSERT INTO acs (id, tag, room_id, position_in_room, manufacturer, model, year, power_kw,
-               is_new, control_method, can_remote_power, has_current_sensor, added_at)
+               is_new, control_method, can_remote_power, has_current_sensor, is_main, added_at)
            VALUES (:id, :tag, :room_id, :position_in_room, :manufacturer, :model, :year, :power_kw,
-               :is_new, :control_method, :has_relay, :has_relay, :added_at)""", {**ac, "added_at": now})
+               :is_new, :control_method, :has_relay, :has_relay, 0, :added_at)""", {**ac, "added_at": now})
     return True
 
 

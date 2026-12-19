@@ -36,7 +36,7 @@ def reading(room_id, timestamp, a_amps):
 class CleaningTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         # בנתוני הדמה כמה מזגנים כבר עברו את הסף. כאן מתחילים מאפס, ובכל טסט קובעים מה צריך.
@@ -252,7 +252,7 @@ class TestDemoData(unittest.TestCase):
     def test_demo_list_is_not_empty_and_sorted(self):
         tmp = tempfile.mkdtemp()
         try:
-            path, _ = seed(Path(tmp) / "test.db", lessons_date="2026-12-17")
+            path, _ = seed(Path(tmp) / "test.db", data="demo", lessons_date="2026-12-17")
             with connect(path) as conn:
                 acs = cleaning_list(conn, now=NOW)["acs"]
             self.assertGreater(len(acs), 0)

@@ -34,7 +34,7 @@ CONTROLLER_MESSAGE = {
 
 class TestSameFormatAsSimulator(unittest.TestCase):
     def test_every_simulator_message_is_valid(self):
-        sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
+        sim = Simulation(datetime(2026, 6, 15, 9, 0), data="demo", seed=1)
         for _ in range(30):
             sim.step()
         messages = sim.readings()
@@ -43,7 +43,7 @@ class TestSameFormatAsSimulator(unittest.TestCase):
             self.assertEqual(validate(msg), [], msg)
 
     def test_controller_uses_the_simulator_keys(self):
-        sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
+        sim = Simulation(datetime(2026, 6, 15, 9, 0), data="demo", seed=1)
         sim_msg = next(m for m in sim.readings() if m["room_id"] == "101")
         # The board adds "command_url" (where to send IR commands, issue #10); the backend ignores
         # unknown fields, so everything else must be exactly the simulator's keys.

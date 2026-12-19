@@ -29,7 +29,7 @@ def message(room_id, timestamp, presence=True, room_temp=26.6, acs=None):
 class TestSensorReadings(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         from main import app

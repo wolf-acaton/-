@@ -22,7 +22,7 @@ EVENING = "2026-12-17T20:00:00"
 class RoomAllFaultyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         self.conn_cm = connect(self.path)
         self.conn = self.conn_cm.__enter__()
         self.caretaker = dict(self.conn.execute("SELECT * FROM users WHERE role = 'caretaker'").fetchone())

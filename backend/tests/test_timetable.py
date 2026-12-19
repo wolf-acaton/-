@@ -45,7 +45,7 @@ class FakeSource:
 class TimetableTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
         with connect(self.path) as conn:  # מתחילים בלי שיעורים: הם מגיעים מהמקור
             conn.execute("DELETE FROM lessons")
 

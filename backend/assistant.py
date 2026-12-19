@@ -210,10 +210,15 @@ def _parse_period(text, now):
 
 def parse_question(conn, text, now):
     q = Query(text=text)
-    known_rooms = {r["id"] for r in conn.execute("SELECT id FROM rooms")}
+    rooms_rows = conn.execute("SELECT id, name FROM rooms").fetchall()
+    known_rooms = {r["id"] for r in rooms_rows}
     known_acs = {r["id"] for r in conn.execute("SELECT id FROM acs")}
 
-    for room, letter in re.findall(r"(?<!\d)(\d{3})\s*[-–]?\s*([ABab])(?![A-Za-z])", text):
+    for room, letter in re.findall(r"(?<![\w])(\d{3}|\d[A-Za-z]\d{2})\s*[-–]\s*([A-Za-z])(?![A-Za-z])", text):
+        ac_id = f"{room.upper()}-{letter.upper()}"
+        if ac_id in known_acs and ac_id not in q.acs:
+            q.acs.append(ac_id)
+    for room, letter in re.findall(r"(?<!\d)(\d{3})\s*([ABab])(?![A-Za-z])", text):
         ac_id = f"{room}-{letter.upper()}"
         if ac_id in known_acs and ac_id not in q.acs:
             q.acs.append(ac_id)
@@ -225,6 +230,14 @@ def parse_question(conn, text, now):
     for room in re.findall(r"(?<![\d./-])(\d{3})(?![\d./])", text):
         if room in known_rooms and room not in q.rooms and not any(a.startswith(room + "-") for a in q.acs):
             q.rooms.append(room)
+    # חדר בלי מספר (בנתונים האמיתיים): לפי הקוד מהתג ("2C03") או לפי השם ("תפוח")
+    for r in rooms_rows:
+        if r["id"] in q.rooms or r["id"].isdigit() or any(a.startswith(r["id"] + "-") for a in q.acs):
+            continue
+        if re.search(rf"(?<![\w]){re.escape(r['id'])}(?![\w])", text, flags=re.IGNORECASE) or (
+                r["name"] and re.search(rf"(?:^|[^\w\u0590-\u05FF]){PREFIX}{re.escape(r['name'])}"
+                                        rf"(?![\w\u0590-\u05FF])", text)):
+            q.rooms.append(r["id"])
     for floor in re.findall(r"קומה\s*(\d)", text):
         if int(floor) not in q.floors:
             q.floors.append(int(floor))
@@ -340,16 +353,23 @@ def _room_facts(conn, q):
             "SELECT r.*, g.name AS grade FROM rooms r LEFT JOIN grades g ON g.id = r.grade_id WHERE r.id = ?",
             (room_id,)).fetchone()
         acs = conn.execute("SELECT * FROM acs WHERE room_id = ? ORDER BY id", (room_id,)).fetchall()
-        kind = "חדר מחשבים" if room["is_computer_room"] else f"כיתה של שנתון {room['grade'] or '?'}"
+        if room["is_computer_room"]:
+            kind = "חדר מחשבים"
+        elif room["grade"]:
+            kind = f"כיתה של שנתון {room['grade']}"
+        else:
+            kind = "חדר בלי שנתון"
+        title = f"חדר {room_id}" + (f" ({room['name']})" if room["name"] else "")
         ac_text = "; ".join(
-            f"{a['id']} ({'ראשי' if a['is_main'] else 'משני'}, {a['manufacturer'] or '?'} {a['year'] or ''}, "
+            f"{a['id']} ({_ROLE.get(a['is_main'], 'ראשי/משני לא נקבע')}, {a['manufacturer'] or '?'} {a['year'] or ''}, "
             f"סטטוס {_AC_STATUS.get(a['status'], a['status'])}, {'דולק' if a['is_on'] else 'כבוי'})".replace(" ,", ",")
             for a in acs)
-        facts.append(Fact(f"חדר {room_id}: קומה {room['floor']}, {kind}. מזגנים: {ac_text or 'אין'}.",
+        facts.append(Fact(f"{title}: קומה {room['floor']}, {kind}. מזגנים: {ac_text or 'אין'}.",
                           _source(f"חדר {room_id}", room=room_id, kind="room")))
     return facts
 
 
+_ROLE = {1: "ראשי", 0: "משני"}
 _AC_STATUS = {"ok": "תקין", "suspect": "בחשד לתקלה", "faulty": "מקולקל"}
 _FAULT_STATUS = {"suspect": "חשד", "open": "פתוחה", "in_progress": "בטיפול",
                  "fixed_testing": "תוקן ובבדיקה", "closed": "נסגרה"}
