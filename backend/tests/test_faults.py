@@ -26,6 +26,7 @@ from faults import (
     apply_action,
     create_fault,
     get_history,
+    send_overdue_reminders,
 )
 
 
@@ -404,7 +405,8 @@ class TestRepairs(FaultsTestBase):
 
     def repairs(self):
         with connect(self.path) as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM repairs")]
+            return [dict(r) for r in conn.execute(
+                "SELECT id, fault_id, ac_id, work_done, cost, technician, date FROM repairs")]
 
     def test_repair_is_saved_and_fault_moves_to_testing(self):
         res = self.repair(cost=450.5, technician=" משה ", date="2026-01-05")
@@ -487,6 +489,52 @@ class TestOverdue(FaultsTestBase):
         self.assertFalse(self.faults()[0]["overdue"])
         self.set_rule(active=False, suspect_hours=2)
         self.assertFalse(self.faults()[0]["overdue"])
+
+
+class TestOverdueReminders(FaultsTestBase):
+    """תזכורת לאב הבית על תקלה שלא טופלה בזמן (אישיו #42, BR-20b)."""
+
+    OPENED = "2026-12-17T09:00:00"
+
+    def remind(self, timestamp):
+        with connect(self.path) as conn:
+            return send_overdue_reminders(conn, timestamp)
+
+    def reminders(self):
+        with connect(self.path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT recipient_role, ac_id, message FROM alerts WHERE type = 'fault_reminder'")]
+
+    def test_suspect_after_24_hours_gets_a_reminder_for_the_caretaker_only(self):
+        # התזכורת לפי השעון של השרת. הקריאה בשעה קבועה ביום: קריאה בלילה מפעילה את כיבוי הלילה,
+        # שמנסה לשלוח פקודות למזגנים. הסימון בכתום של חשד בן 25 שעות נבדק ב-TestOverdue.
+        opened = (datetime.now() - timedelta(hours=25)).isoformat(timespec="seconds")
+        fault = self.suspect("205-A", timestamp=opened)
+        res = self.client.post("/api/sensors/readings", json={"room_id": "101", "timestamp": "2026-12-18T09:00:00"})
+        self.assertEqual(res.status_code, 200)
+        reminders = self.reminders()
+        self.assertTrue(reminders)
+        self.assertEqual({r["recipient_role"] for r in reminders}, {"caretaker"})
+        self.assertEqual({r["ac_id"] for r in reminders}, {"205-A"})
+        self.assertIn(f"(תקלה {fault})", reminders[0]["message"])
+
+    def test_no_reminder_before_the_time(self):
+        self.suspect(timestamp=self.OPENED)
+        self.suspect("101-A", status="open", timestamp=self.OPENED)
+        self.assertEqual(self.remind("2026-12-18T08:59:00"), [])
+        self.assertEqual(self.reminders(), [])
+
+    def test_open_fault_after_3_days_gets_a_reminder(self):
+        fault = self.suspect(status="open", timestamp=self.OPENED)
+        self.assertEqual(self.remind("2026-12-20T09:00:00"), [fault])
+
+    def test_one_reminder_until_the_fault_is_updated(self):
+        fault = self.suspect(timestamp=self.OPENED)
+        self.assertEqual(self.remind("2026-12-18T09:00:00"), [fault])
+        self.assertEqual(self.remind("2026-12-19T09:00:00"), [])
+        with connect(self.path) as conn:
+            apply_action(conn, fault, "confirm", user=self.user("caretaker"), timestamp="2026-12-19T10:00:00")
+        self.assertEqual(self.remind("2026-12-22T10:00:00"), [fault])
 
 
 class TestAddFaultApi(FaultsTestBase):

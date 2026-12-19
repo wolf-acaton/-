@@ -1,7 +1,8 @@
 """כיבוי לילה (אישיו #22, FR-08, BR-12).
 
 רץ בכל קריאת חיישנים, לפי הזמן שלה (כמו בדיקת הפקודות של #17):
-1. בשעת הסגירה: פקודת כיבוי לכל המזגנים, גם בחדרי המחשבים.
+1. בשעת הסגירה: פקודת כיבוי לכל המזגנים, גם בחדרי המחשבים. חוץ ממזגן ש-BR-10 הדליק (אישיו #39):
+   הוא נשאר דולק, ו-BR-10 יכבה אותו כשהחדר יתקרר.
 2. מזגן שהכיבוי שלו אומת בחיישנים: ניתוק הקונטקטור, חוץ מחדרי המחשבים (כדי ש-BR-10 יוכל להדליק בלילה).
    כיבוי שנכשל: לא מנתקים, ההתראה של #17 מספיקה.
    כיבוי שלא אומת כי אין נתוני חיישן: לא מנתקים, ואחרי sensor_fault_after_min (BR-18b) התראה לאב הבית.
@@ -17,7 +18,8 @@ from datetime import datetime, time, timedelta
 
 from alerts import CARETAKER, create_alert
 from api.settings import closing_time_for, read_rule, read_setting
-from commands import send_command, sensor_states, transmit_all
+from commands import send_command, sensor_states
+from computer_room_protection import acs_kept_on
 
 RULE = "BR-12"
 NO_DATA_ALERT = "night_off_unverified"
@@ -50,14 +52,14 @@ def current_night(conn, now):
     return None
 
 
-def _send(conn, ac_id, action, reason, outbox):
-    send_command(conn, ac_id, action, reason, "system", rule_code=RULE, outbox=outbox)
+def _send(conn, ac_id, action, reason):
+    send_command(conn, ac_id, action, reason, "system", rule_code=RULE)
     return (ac_id, action)
 
 
 # ---------- בלילה ----------
 
-def _turn_all_off(conn, night_start, outbox):
+def _turn_all_off(conn, night_start):
     """פעם אחת בלילה: פקודת כיבוי לכל המזגנים."""
     done = conn.execute(
         "SELECT 1 FROM decisions WHERE rule_code = ? AND action = 'off' AND timestamp >= ?",
@@ -65,8 +67,9 @@ def _turn_all_off(conn, night_start, outbox):
     ).fetchone()
     if done:
         return []
+    kept_on = acs_kept_on(conn)  # BR-10 מגן על חדר מחשבים חם
     acs = conn.execute("SELECT id FROM acs ORDER BY id").fetchall()
-    return [_send(conn, ac["id"], "off", "כיבוי לילה: שעת הסגירה", outbox) for ac in acs]
+    return [_send(conn, ac["id"], "off", "כיבוי לילה: שעת הסגירה") for ac in acs if ac["id"] not in kept_on]
 
 
 def _night_off_commands(conn, night_start, status):
@@ -97,7 +100,7 @@ def _alerted_since(conn, ac_id, since):
     return row is not None
 
 
-def _disconnect_verified(conn, night_start, except_computer_rooms, outbox):
+def _disconnect_verified(conn, night_start, except_computer_rooms):
     """מזגן שכבה (אומת בחיישנים) ויש לו קונטקטור: מנתקים. חדרי מחשבים לא, אם הכלל אומר כך."""
     actions = []
     for c in _night_off_commands(conn, night_start, "verified"):
@@ -105,7 +108,7 @@ def _disconnect_verified(conn, night_start, except_computer_rooms, outbox):
             continue
         if _logged_since(conn, c["ac_id"], "relay_off", _iso(night_start)):
             continue
-        actions.append(_send(conn, c["ac_id"], "relay_off", "כיבוי לילה: המזגן כבה, מנתקים את הקונטקטור", outbox))
+        actions.append(_send(conn, c["ac_id"], "relay_off", "כיבוי לילה: המזגן כבה, מנתקים את הקונטקטור"))
     return actions
 
 
@@ -125,7 +128,7 @@ def _alert_no_sensor_data(conn, night_start, now, wait_min):
 
 # ---------- בבוקר ----------
 
-def _reconnect(conn, outbox):
+def _reconnect(conn):
     """מחברים כל קונטקטור שהפעולה האחרונה עליו היא ניתוק של כיבוי הלילה."""
     rows = conn.execute(
         "SELECT d.ac_id FROM decisions d JOIN acs a ON a.id = d.ac_id "
@@ -134,10 +137,10 @@ def _reconnect(conn, outbox):
         "AND d.action = 'relay_off' AND d.rule_code = ? AND a.can_remote_power ORDER BY d.ac_id",
         (RULE,),
     ).fetchall()
-    return [_send(conn, r["ac_id"], "relay_on", "כיבוי לילה: בוקר, מחברים את הקונטקטור", outbox) for r in rows]
+    return [_send(conn, r["ac_id"], "relay_on", "כיבוי לילה: בוקר, מחברים את הקונטקטור") for r in rows]
 
 
-def _turn_off_auto_restarted(conn, now, wait_min, outbox):
+def _turn_off_auto_restarted(conn, now, wait_min):
     """בדקות שאחרי החיבור: מזגן שהחיישנים מראים שנדלק מעצמו – מכבים."""
     rows = conn.execute(
         "SELECT ac_id, timestamp FROM decisions "
@@ -152,38 +155,28 @@ def _turn_off_auto_restarted(conn, now, wait_min, outbox):
         states = sensor_states(conn, r["ac_id"], 1)
         if states and states[0][0] > r["timestamp"] and states[0][1] is True:
             actions.append(_send(conn, r["ac_id"], "off",
-                                 "כיבוי לילה: המזגן נדלק מעצמו כשהחשמל חזר בבוקר (Auto Restart)", outbox))
+                                 "כיבוי לילה: המזגן נדלק מעצמו כשהחשמל חזר בבוקר (Auto Restart)"))
     return actions
 
 
 # ---------- נקודת הכניסה ----------
 
-def run_night_shutdown(conn, timestamp, outbox=None):
-    """נקראת אחרי כל קריאת חיישנים. מחזירה את הפקודות: [(ac_id, action), ...].
-
-    outbox: ראו send_command. בלעדיו הפקודות נשלחות מיד, אחת אחרי השנייה."""
-    deferred = [] if outbox is None else outbox
-    actions = _run(conn, timestamp, deferred)
-    if outbox is None:
-        transmit_all(deferred)
-    return actions
-
-
-def _run(conn, timestamp, outbox):
+def run_night_shutdown(conn, timestamp):
+    """נקראת אחרי כל קריאת חיישנים. מחזירה את הפקודות שנשלחו: [(ac_id, action), ...]."""
     # השעה המקומית של הקריאה. בלי אזור זמן, כדי להשוות לשעות שבהגדרות.
     now = datetime.fromisoformat(str(timestamp)).replace(tzinfo=None)
     rule = read_rule(conn, RULE)
     wait_min = read_rule(conn, "BR-18b")["params"]["sensor_fault_after_min"]
     night = current_night(conn, now)
     if night is None:
-        actions = _reconnect(conn, outbox)
+        actions = _reconnect(conn)
         if rule["is_active"]:
-            actions += _turn_off_auto_restarted(conn, now, wait_min, outbox)
+            actions += _turn_off_auto_restarted(conn, now, wait_min)
         return actions
     if not rule["is_active"]:
         return []
     night_start = night[0]
-    actions = _turn_all_off(conn, night_start, outbox)
-    actions += _disconnect_verified(conn, night_start, rule["params"]["except_computer_rooms"], outbox)
+    actions = _turn_all_off(conn, night_start)
+    actions += _disconnect_verified(conn, night_start, rule["params"]["except_computer_rooms"])
     _alert_no_sensor_data(conn, night_start, now, wait_min)
     return actions

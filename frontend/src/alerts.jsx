@@ -4,11 +4,22 @@ import { liveUrl } from "./live.js";
 
 export const ALERT_LABELS = {
   empty_room: "חדר ריק",
+  board_command_expired: "חדר ריק: תוקף הפקודה מהלוח נגמר",
+  stayed_after_lessons: "בנות נשארו אחרי השיעור האחרון",
+  presence_no_lesson: "נוכחות בלי שיעור",
   command_failed: "פקודה לא בוצעה",
   fault_suspect: "חשד לתקלה",
   sensor_fault: "תקלת חיישן",
   fault_closed: "תקלה נסגרה",
+  fault_reminder: "תזכורת על תקלה",
+  cleaning_due: "הגיע זמן ניקוי",
+  room_all_faulty: "כל המזגנים בחדר תקולים",
 };
+
+// סימון "דחוף" ליד התראה דחופה (#46), באותו מראה בחלון הקופץ ובטבלה
+export function UrgentBadge({ alert }) {
+  return alert.is_urgent ? <span className="urgent-badge">דחוף</span> : null;
+}
 
 export function alertLabel(type) {
   return ALERT_LABELS[type] || "התראה";
@@ -104,20 +115,22 @@ export function useAlerts() {
   return useContext(AlertsContext);
 }
 
-export function playAlertSound() {
+// urgent: צליל ארוך וגבוה יותר, כדי שיהיה ברור שזו התראה דחופה (#46)
+export function playAlertSound(urgent = false) {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    [0, 0.35].forEach((start) => {
+    const starts = urgent ? [0, 0.35, 0.7, 1.05] : [0, 0.35];
+    starts.forEach((start) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.frequency.value = 880;
+      osc.frequency.value = urgent ? 1175 : 880;
       gain.gain.setValueAtTime(0.2, ctx.currentTime + start);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + 0.3);
       osc.connect(gain).connect(ctx.destination);
       osc.start(ctx.currentTime + start);
       osc.stop(ctx.currentTime + start + 0.3);
     });
-    setTimeout(() => ctx.close(), 1000);
+    setTimeout(() => ctx.close(), 1600);
   } catch {
     return;
   }

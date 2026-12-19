@@ -16,6 +16,9 @@
         create_fault(conn, kind="ac", source="auto", ac_id="101-A",
                      description="פועל 20 דקות בלי ירידה בטמפרטורה")
 
+כשכל המזגנים בחדר נהיים "תקול" (שניים מתוך שניים), נשלחת לבד התראה דחופה לאב הבית ולמזכירת השנתון,
+כדי שתוכל להעביר את הכיתה לחדר אחר (#46, FR-32). במפת הקומות החדר כבר אדום (#18).
+
 מעבר סטטוס (מהממשק דרך api/faults.py, או מהמערכת ב-#45):
 
     from faults import apply_action
@@ -55,9 +58,12 @@ MAX_NOTE = 500
 MAX_SENSOR = 50
 MAX_TECHNICIAN = 100
 
-OVERDUE_RULE = "BR-20b"  # אחרי כמה זמן תקלה שלא טופלה מסומנת בכתום
+OVERDUE_RULE = "BR-20b"  # אחרי כמה זמן תקלה שלא טופלה מסומנת בכתום ואב הבית מקבל תזכורת
+REMINDER_ALERT = "fault_reminder"
 
 FIX_FAILED_NOTE = "התיקון לא הצליח"
+
+ROOM_ALL_FAULTY_ALERT = "room_all_faulty"  # #46, FR-32
 
 # המעברים המותרים. by: מי רשאי לבצע: "caretaker" = אב הבית מהממשק, "system" = המערכת (בלי משתמש).
 # close_reason: סיבת הסגירה כשהמעבר סוגר את התקלה.
@@ -142,9 +148,42 @@ def ac_status_from_faults(conn, ac_id):
     return "ok"
 
 
-def refresh_ac_status(conn, ac_id):
+def room_all_faulty(conn, room_id):
+    """True כשבחדר יש מזגנים וכולם "תקול" (כמו הכרטיס האדום במפת הקומות).
+
+    "חשד" לא נחשב: בזמן החשד המזגן השני פועל, ומזגן בחשד עדיין יכול לעבוד.
+    """
+    rows = conn.execute("SELECT status FROM acs WHERE room_id = ?", (room_id,)).fetchall()
+    return bool(rows) and all(r["status"] == "faulty" for r in rows)
+
+
+def _alert_room_all_faulty(conn, room_id, timestamp):
+    tags = [r["tag"] for r in conn.execute(
+        "SELECT tag FROM acs WHERE room_id = ? ORDER BY is_main DESC, id", (room_id,))]
+    if len(tags) == 1:
+        what = f"המזגן היחיד בחדר {room_id} ({tags[0]}) תקול"
+    elif len(tags) == 2:
+        what = f"שני המזגנים בחדר {room_id} תקולים ({', '.join(tags)})"
+    else:
+        what = f"כל המזגנים בחדר {room_id} תקולים ({', '.join(tags)})"
+    message = f"דחוף: {what}, ואין בחדר מזגן שעובד. כדאי להעביר את הכיתה לחדר אחר עד התיקון."
+    return create_alert(conn, ROOM_ALL_FAULTY_ALERT, message, {ALERT_CARETAKER, ALERT_GRADE_SECRETARY},
+                        room_id=room_id, timestamp=timestamp, urgent=True)
+
+
+def refresh_ac_status(conn, ac_id, notify=True, timestamp=None):
+    """מעדכנת את המצב של המזגן לפי התקלות שלו ומחזירה אותו.
+
+    אם העדכון הזה הפך את כל המזגנים בחדר ל"תקול", נשלחת התראה דחופה (#46).
+    ההתראה נשלחת פעם אחת, ברגע המעבר. חדר שכבר היה כולו תקול לא מקבל אותה שוב,
+    אבל אם מזגן תוקן ואחר כך שוב נהיה תקול, זה מעבר חדש ונשלחת התראה חדשה.
+    """
+    ac = conn.execute("SELECT room_id FROM acs WHERE id = ?", (ac_id,)).fetchone()
+    was_all_faulty = ac is not None and room_all_faulty(conn, ac["room_id"])
     status = ac_status_from_faults(conn, ac_id)
     conn.execute("UPDATE acs SET status = ? WHERE id = ?", (status, ac_id))
+    if notify and ac is not None and not was_all_faulty and room_all_faulty(conn, ac["room_id"]):
+        _alert_room_all_faulty(conn, ac["room_id"], timestamp)
     return status
 
 
@@ -235,7 +274,7 @@ def create_fault(conn, kind, source, description, ac_id=None, room_id=None, sens
     fault_id = cur.lastrowid
     _add_history(conn, fault_id, timestamp, None, status, "create", None, user)
     if kind == "ac":
-        refresh_ac_status(conn, ac_id)
+        refresh_ac_status(conn, ac_id, notify=notify, timestamp=timestamp)
 
     if notify and source == "auto":
         place = _place(kind, ac_id, sensor, room_id)
@@ -298,7 +337,7 @@ def apply_action(conn, fault_id, action, user=None, note=None, notify=True, time
         raise FaultTransitionError("התקלה השתנתה בינתיים, צריך לרענן ולנסות שוב")
     _add_history(conn, fault_id, timestamp, from_status, to_status, action, note, user)
     if fault["kind"] == "ac":
-        refresh_ac_status(conn, fault["ac_id"])
+        refresh_ac_status(conn, fault["ac_id"], notify=notify, timestamp=timestamp)
 
     if notify and to_status == CLOSED:
         place = _place(fault["kind"], fault["ac_id"], fault["sensor"], fault["room_id"])
@@ -312,7 +351,8 @@ def apply_action(conn, fault_id, action, user=None, note=None, notify=True, time
 def record_repair(conn, fault_id, user, work_done, cost=None, technician=None, repair_date=None):
     """אב הבית רושם תיקון, והתקלה עוברת ל"תוקן ובבדיקה". מחזירה את התקלה אחרי השינוי.
 
-    הבדיקה האוטומטית בהפעלה הבאה, שסוגרת או פותחת מחדש את התקלה, היא באישיו #45.
+    הבדיקה האוטומטית בהפעלה הבאה, שסוגרת או פותחת מחדש את התקלה, נמצאת ב-repair_check.py (#45).
+    check_from: השעה של הקריאה האחרונה שהגיעה. הבדיקה מסתכלת רק על קריאות שאחריה.
     """
     if _actor(user) != "caretaker":
         raise FaultPermissionError("רק אב הבית יכול לרשום תיקון")
@@ -324,10 +364,14 @@ def record_repair(conn, fault_id, user, work_done, cost=None, technician=None, r
     if repair_date > date.today():
         raise FaultError("תאריך התיקון לא יכול להיות בעתיד")
 
+    from sensor_readings import current_time  # כאן ולא למעלה, כדי לא ליצור import מעגלי
+
     fault = apply_action(conn, fault_id, "mark_fixed", user=user, note=work_done)
+    check_from = current_time(conn).isoformat(timespec="seconds")
     conn.execute(
-        "INSERT INTO repairs (fault_id, ac_id, work_done, cost, technician, date) VALUES (?, ?, ?, ?, ?, ?)",
-        (fault_id, fault["ac_id"], work_done, cost, technician, repair_date.isoformat()),
+        "INSERT INTO repairs (fault_id, ac_id, work_done, cost, technician, date, check_from) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (fault_id, fault["ac_id"], work_done, cost, technician, repair_date.isoformat(), check_from),
     )
     return fault
 
@@ -346,33 +390,35 @@ FAULT_COLUMNS = (
 FAULT_FROM = "FROM faults f JOIN rooms r ON r.id = f.room_id LEFT JOIN acs a ON a.id = f.ac_id"
 
 
-def _overdue_before(conn):
+def _overdue_before(conn, now=None):
     """הזמנים שתקלה שלא עודכנה מאז נחשבת "לא טופלה" (BR-20): (לחשד, לפתוחה או בטיפול).
 
     הערכים מהכלל, כדי שאב הבית יוכל לשנות אותם. כשהכלל כבוי שום תקלה לא מסומנת.
+    now: הזמן שממנו סופרים (ISO), ברירת מחדל עכשיו.
     """
     rule = conn.execute("SELECT params FROM rules WHERE code = ? AND is_active = 1", (OVERDUE_RULE,)).fetchone()
     if rule is None:
         return "", ""
     params = json.loads(rule["params"])
+    now = datetime.fromisoformat(now) if now else datetime.now()
 
     def before(**delta):
         try:
-            return (datetime.now() - timedelta(**delta)).isoformat(timespec="seconds")
+            return (now - timedelta(**delta)).isoformat(timespec="seconds")
         except OverflowError:  # מספר ענק בכלל = אף פעם
             return ""
 
     return before(hours=params["suspect_hours"]), before(days=params["open_days"])
 
 
-def _select_faults(conn):
+def _select_faults(conn, now=None):
     """תחילת השאילתה והפרמטרים שלה. overdue = לא טופלה בזמן, ומסומנת בכתום."""
     sql = (
         f"SELECT {FAULT_COLUMNS}, "
         "((f.status = 'suspect' AND f.updated_at <= ?) "
         f"OR (f.status IN ('open', 'in_progress') AND f.updated_at <= ?)) AS overdue {FAULT_FROM}"
     )
-    return sql, list(_overdue_before(conn))
+    return sql, list(_overdue_before(conn, now))
 
 
 def _fault_out(row):
@@ -430,3 +476,33 @@ def list_faults(conn, grade_id=None, status=None, kind=None, room_id=None, ac_id
     sql += f" ORDER BY overdue DESC, CASE f.status {order} END, f.updated_at DESC, f.id DESC LIMIT ?"
     params.append(limit)
     return [_fault_out(r) for r in conn.execute(sql, params)]
+
+
+def _reminder_message(fault):
+    place = _place(fault["kind"], fault["ac_id"], fault["sensor"], fault["room_id"])
+    return f"תזכורת: התקלה ב{place} ({STATUS_LABELS[fault['status']]}) לא טופלה בזמן (תקלה {fault['id']})"
+
+
+def send_overdue_reminders(conn, now=None):
+    """תזכורת לאב הבית על כל תקלה שלא טופלה בזמן (BR-20b). מחזירה את מספרי התקלות שקיבלו תזכורת.
+
+    רצה בכל קריאת חיישנים, לפי השעון של השרת (כמו הסימון בכתום). כל תקלה מקבלת תזכורת אחת,
+    עד שהיא מתעדכנת: אחרי שינוי סטטוס, אם היא שוב לא מטופלת בזמן, נשלחת תזכורת חדשה.
+    now: לבדיקות בלבד (ISO).
+    """
+    now = now or _now()
+    select, params = _select_faults(conn, now)
+    reminded = []
+    for fault in conn.execute(f"{select} WHERE overdue", params).fetchall():
+        message = _reminder_message(fault)
+        already_sent = conn.execute(
+            "SELECT 1 FROM alerts WHERE type = ? AND message = ? AND timestamp >= ?",
+            (REMINDER_ALERT, message, fault["updated_at"])).fetchone()
+        if already_sent:
+            continue
+        # בתקלת מזגן החדר נגזר מהמזגן, כדי שמזגן שהועבר חדר לא יכשיל את ההתראה
+        room_id = None if fault["ac_id"] else fault["room_id"]
+        if create_alert(conn, REMINDER_ALERT, message, {ALERT_CARETAKER},
+                        room_id=room_id, ac_id=fault["ac_id"], timestamp=now):
+            reminded.append(fault["id"])
+    return reminded

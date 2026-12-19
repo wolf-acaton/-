@@ -33,6 +33,11 @@
 //   POST /command {"ac_id": "101-A", "action": "on",  "channel": "relay"}   -> power back
 // Every AC with a current sensor gets "current_amps" in the reading: the average current since
 // the last reading, the same field and meaning as in the simulator.
+//
+// Issue #16 - backup without a server (offline_backup.cpp). The server's answer to every reading
+// carries "backup" (closing time, rule values...), kept in flash. When the server does not answer
+// for 10 minutes, the controller runs the night shutdown (BR-12) and the computer room protection
+// (BR-10) itself, and reports what it did in "offline_actions" of the next message that gets through.
 
 #include <Arduino.h>
 #include <cmath>
@@ -46,6 +51,7 @@
 #include <ArduinoJson.h>
 
 #include "ir_control.h"
+#include "offline_backup.h"
 #include "relay_control.h"
 
 #if __has_include("config.h")
@@ -63,6 +69,7 @@ struct AcSensor {
 static DeviceAddress ROOM_ADDRESS = ROOM_SENSOR_ADDRESS;
 static AcSensor AC_LIST[] = AC_SENSORS;
 static const size_t AC_COUNT = sizeof(AC_LIST) / sizeof(AC_LIST[0]);
+static const char *AC_IDS[AC_COUNT];  // for the backup (#16), filled in setup()
 
 static const char *CONTROLLER_ID_PREFIX = "esp32-";
 static const char *TIMEZONE_ISRAEL = "IST-2IDT,M3.4.4/26,M10.5.0";
@@ -196,7 +203,8 @@ static bool radarAlive() {
 }
 
 // ---------------------------------------------------------------- the message
-static String buildMessage() {
+// reported: how many "offline_actions" went into the message (#16).
+static String buildMessage(size_t &reported) {
   thermometers.requestTemperatures();  // ~750 ms for 12-bit readings
 
   JsonDocument doc;
@@ -220,6 +228,7 @@ static String buildMessage() {
     float amps = currentTakeAverage(AC_LIST[i].acId);  // NAN: no sensor here, or it is broken
     if (!std::isnan(amps)) item["current_amps"] = amps;
   }
+  reported = backupAddReport(doc);
 
   String body;
   serializeJson(doc, body);
@@ -227,7 +236,8 @@ static String buildMessage() {
 }
 
 static bool sendReading() {
-  String body = buildMessage();
+  size_t reported = 0;
+  String body = buildMessage(reported);
   lastAttemptAt = millis();
 
   if (WiFi.status() != WL_CONNECTED) {
@@ -240,14 +250,36 @@ static bool sendReading() {
   http.begin(SERVER_URL);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
-  http.end();
-
   bool ok = code >= 200 && code < 300;
+  String answer = ok ? http.getString() : "";
+  http.end();
+  if (ok) {
+    // The answer carries the settings for working without a server (#16)
+    JsonDocument doc;
+    if (deserializeJson(doc, answer)) doc.clear();
+    backupServerAnswered(doc["backup"].as<JsonVariantConst>(), reported);
+  }
+
   Serial.printf("[send] %s -> %d %s\n", body.c_str(), code, ok ? "ok" : "FAILED");
   if (!ok && serverOk) Serial.printf("[send] cannot reach %s, retrying every %d s\n", SERVER_URL, RETRY_SEC);
   if (ok && !serverOk) Serial.println("[send] server reachable");
   serverOk = ok;
   return ok;
+}
+
+// ---------------------------------------------------------------- backup without a server (#16)
+// What the sensors show right now, for the backup rules. Called only when the server is down.
+static RoomNow readRoomNow() {
+  thermometers.requestTemperatures();
+  RoomNow room;
+  room.presenceKnown = radarAlive();
+  room.presence = reportedPresence;
+  room.roomTemp = readTemp(ROOM_ADDRESS);
+  for (size_t i = 0; i < AC_COUNT && i < BACKUP_MAX_ACS; i++) {
+    room.acs[i].amps = currentHasAc(AC_LIST[i].acId) ? currentNow(AC_LIST[i].acId) : NAN;
+    room.acs[i].tempNearAc = readTemp(AC_LIST[i].address);
+  }
+  return room;
 }
 
 // ---------------------------------------------------------------- status LED
@@ -391,12 +423,19 @@ static void handleSerial() {
   }
   else if (cmd == "calibrate") currentCalibrate();
   else if (cmd == "send") sendPending = true;
+  else if (cmd == "backup") backupPrint();
+  else if (cmd.startsWith("time ")) {
+    // time 21:59   or   time 2026-12-17 21:59   - set the clock to test the night shutdown
+    if (backupSetClock(cmd.substring(5))) Serial.printf("[time] clock is now %s\n", isoTimestamp().c_str());
+    else Serial.println("[time] use: time 21:59   or   time 2026-12-17 21:59");
+  }
   else if (cmd == "status") {
     Serial.printf("[status] room %s | WiFi %s | server %s | radar %s | presence %s\n", ROOM_ID,
                   WiFi.status() == WL_CONNECTED ? "ok" : "down", serverOk ? "ok" : "not answering",
                   radarAlive() ? "ok" : "NOT CONNECTED", reportedPresence ? "occupied" : "empty");
   } else if (cmd.length()) {
-    Serial.println("commands: scan | send | status | learn | ir <ac> on|off|set <temp> | relay <ac> on|off | current | calibrate");
+    Serial.println("commands: scan | send | status | learn | ir <ac> on|off|set <temp> | relay <ac> on|off | current | calibrate"
+                   " | backup | time HH:MM");
   }
 }
 
@@ -415,8 +454,14 @@ void setup() {
   radarStarted = radar.begin(Serial2);
   Serial.printf("[radar] LD2410 %s\n", radarStarted ? "connected" : "NOT FOUND - check wiring (README.md)");
 
+  // The time zone even without WiFi, so a clock set by the server or by `time` is local time.
+  setenv("TZ", TIMEZONE_ISRAEL, 1);
+  tzset();
+
   irSetup();
   relaySetup();
+  for (size_t i = 0; i < AC_COUNT; i++) AC_IDS[i] = AC_LIST[i].acId;
+  backupSetup(AC_IDS, AC_COUNT);
   connectWifi();
   startCommandServer();
 }
@@ -425,6 +470,7 @@ void loop() {
   commandServer.handleClient();
   irLearnLoop();
   relayLoop();
+  backupLoop(readRoomNow);
   updatePresence();
   handleSerial();
   updateLed();

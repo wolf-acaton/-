@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
 import { AcPower, Mark, temperatureText } from "./RoomCard.jsx";
@@ -18,6 +19,12 @@ function possibleActions(ac, relayUnsure) {
   const actions = [ac.running ? "off" : "on"];
   if (ac.can_remote_power) actions.push("relay_off");
   return actions;
+}
+
+// פקודה מהלוח גוברת על הכללים עד שעה מסוימת (BR-11), ואחר כך המערכת חוזרת לכללים
+function boardCommandText(command) {
+  const word = command.action === "on" ? "ההדלקה" : "הכיבוי";
+  return `${word} מהלוח בתוקף עד ${command.until.slice(11, 16)}, ואחר כך המערכת חוזרת לכללים`;
 }
 
 function resultText(result) {
@@ -55,7 +62,10 @@ export default function AcControl({ ac, canControl, onCommand }) {
   return (
     <section className="ac-card">
       <h3>
-        <bdi>{ac.tag}</bdi> ({ac.is_main ? "ראשי" : "משני"})
+        <Link to={`/ac/${encodeURIComponent(ac.tag)}`} title="כרטיס המזגן">
+          <bdi>{ac.tag}</bdi>
+        </Link>{" "}
+        ({ac.is_main ? "ראשי" : "משני"})
       </h3>
       <div>
         מצב: <AcPower running={ac.running && !powerCut} />
@@ -63,6 +73,7 @@ export default function AcControl({ ac, canControl, onCommand }) {
       </div>
       <div>טמפרטורה ליד המזגן: {temperatureText(ac.temp_near_ac)}</div>
       <div>תקינות: {ac.status === "ok" ? "תקין" : <Mark type={ac.status} />}</div>
+      {ac.board_command && <div>{boardCommandText(ac.board_command)}</div>}
 
       {canControl && (
         <div className="ac-buttons">

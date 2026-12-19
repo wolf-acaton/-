@@ -129,7 +129,8 @@ CREATE TABLE alerts (
     message            TEXT NOT NULL,
     outcome            TEXT,                       -- מה קרה בסוף
     is_read            INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
-    is_evening         INTEGER NOT NULL DEFAULT 0 CHECK (is_evening IN (0, 1))   -- "התראות הערב"
+    is_evening         INTEGER NOT NULL DEFAULT 0 CHECK (is_evening IN (0, 1)),  -- "התראות הערב"
+    is_urgent          INTEGER NOT NULL DEFAULT 0 CHECK (is_urgent IN (0, 1))    -- התראה דחופה (#46, FR-32)
 );
 CREATE INDEX idx_alerts_time ON alerts(timestamp);
 
@@ -180,7 +181,8 @@ CREATE TABLE repairs (
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
-    date        TEXT NOT NULL
+    date        TEXT NOT NULL,
+    check_from  TEXT                               -- הבדיקה אחרי התיקון (#45) מסתכלת על קריאות מאחרי הזמן הזה (שעון הקריאות)
 );
 
 -- ניקוי
@@ -190,6 +192,13 @@ CREATE TABLE cleanings (
     date                   TEXT NOT NULL,
     work_hours_at_cleaning REAL NOT NULL,
     recorded_by            INTEGER REFERENCES users(id)
+);
+
+-- תזכורת ניקוי (אישיו #36, BR-15): מזגן שכבר קיבל התראה מאז הניקוי האחרון. "נוקה" מוחק את השורה.
+-- לא נשמר בטבלת alerts, כי שם התראות נמחקות אחרי 30 יום. backend/cleaning.py יוצר את הטבלה גם במסד ישן.
+CREATE TABLE IF NOT EXISTS cleaning_alerts (
+    ac_id       TEXT PRIMARY KEY REFERENCES acs(id),
+    alerted_at  TEXT NOT NULL
 );
 
 -- כלל ("המוח"). הערכים שמורים כ-JSON, ואב הבית יכול לשנות אותם ולהפעיל או לכבות כל כלל.
@@ -224,4 +233,38 @@ CREATE TABLE closing_exceptions (
     date          TEXT PRIMARY KEY,                -- "2026-12-18"
     closing_time  TEXT NOT NULL,                   -- "23:30"
     note          TEXT                             -- למשל "מסיבה"
+);
+
+-- כל ניסיון לקבל את מערכת השעות (אישיו #9, FR-03, BR-19a): בבוקר ואז כל 15 דקות.
+-- status: ok = התקבלה ועודכנה, failed = המקור לא זמין או החזיר נתונים לא תקינים (ממשיכים לפי הגרסה האחרונה).
+-- כשעוד לא הוגדר מקור לא נרשם כלום.
+CREATE TABLE timetable_syncs (
+    id         INTEGER PRIMARY KEY,
+    timestamp  TEXT NOT NULL,
+    date       TEXT NOT NULL,                      -- היום שהמערכת שלו התבקשה
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    added      INTEGER NOT NULL DEFAULT 0,
+    changed    INTEGER NOT NULL DEFAULT 0,
+    cancelled  INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו או שנעלמו מהמקור
+    restored   INTEGER NOT NULL DEFAULT 0,         -- שיעורים שבוטלו וחזרו
+    skipped    TEXT,                               -- JSON: שורות שלא נקלטו (למשל חדר לא מוכר) וסיבה
+    error      TEXT
+);
+CREATE INDEX idx_timetable_syncs_time ON timetable_syncs(timestamp);
+
+-- תחזית מזג אוויר לפי שעות לבני ברק (אישיו #20, FR-04). נמשכת פעם בשעה.
+-- כשהמשיכה נכשלת נשארת התחזית הקודמת. manual = ערך שהוכנס ידנית להדגמה, המשיכה לא דורסת אותו.
+CREATE TABLE weather_forecast (
+    hour         TEXT PRIMARY KEY,                 -- "2026-12-18T08:00", שעון ישראל
+    temperature  REAL NOT NULL,
+    source       TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'manual')),
+    fetched_at   TEXT NOT NULL
+);
+
+-- כל ניסיון למשוך תחזית (לפי השעון האמיתי), כדי למשוך פעם בשעה ולהראות מתי עודכן לאחרונה.
+CREATE TABLE weather_fetches (
+    id            INTEGER PRIMARY KEY,
+    attempted_at  TEXT NOT NULL,
+    ok            INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    message       TEXT
 );

@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, alerts_for_user, mark_read,
+from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, RESPONSE_RULES, alerts_for_user, mark_read,
                     same_event_ids, set_outcome, unread_count)
 from auth.current_user import get_current_user
 from auth.permissions import can_control_room
@@ -15,7 +15,8 @@ router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
 
 def alert_out(row):
-    needs_response = row["type"] == EMPTY_ROOM and not row["outcome"]
+    needs_response = row["type"] in RESPONSE_RULES and not row["outcome"]
+    countdown = needs_response and row["type"] == EMPTY_ROOM  # רק כשהמערכת באמת תכבה לבד
     return {
         "id": row["id"],
         "timestamp": row["timestamp"],
@@ -26,8 +27,9 @@ def alert_out(row):
         "outcome": row["outcome"],
         "is_read": bool(row["is_read"]),
         "is_evening": bool(row["is_evening"]),
+        "is_urgent": bool(row["is_urgent"]),
         "needs_response": needs_response,
-        "countdown_minutes": EMPTY_ROOM_MINUTES_TO_OFF if needs_response else None,
+        "countdown_minutes": EMPTY_ROOM_MINUTES_TO_OFF if countdown else None,
     }
 
 
@@ -65,7 +67,7 @@ def respond_to_alert(alert_id: int, body: Response, user=Depends(get_current_use
         ).fetchone()
         if alert is None:
             raise HTTPException(status_code=404, detail="ההתראה לא נמצאה")
-        if alert["type"] != EMPTY_ROOM:
+        if alert["type"] not in RESPONSE_RULES:
             raise HTTPException(status_code=400, detail="אפשר להגיב רק להתראת חדר ריק")
         if alert["outcome"]:
             raise HTTPException(status_code=409, detail=f"כבר טופל: {alert['outcome']}")
@@ -79,7 +81,7 @@ def respond_to_alert(alert_id: int, body: Response, user=Depends(get_current_use
             for ac in room_state(conn, room)["acs"]:
                 if ac["running"]:
                     result = send_command(conn, ac["id"], "off", "כיבוי עכשיו מהתראת חדר ריק",
-                                          source="dashboard", user_id=user["id"])
+                                          source="dashboard", rule_code=RESPONSE_RULES[alert["type"]], user_id=user["id"])
                     (turned_off if result["delivered"] else not_delivered).append(ac["id"])
             if monitoring:
                 outcome = f"{user['name']} בחרה לכבות, אבל המערכת במצב \"מעקב בלבד\" ולא שלחה פקודה"

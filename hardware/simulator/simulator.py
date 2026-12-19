@@ -35,6 +35,7 @@ HELP = """Commands:
   remote <AC> on|off|<temp>  someone in the class uses the remote   e.g. remote 101-A 22
   cmd <AC> on|off|<temp>     send a command as if from the server (IR)
   cmd <AC> on|off relay      open/close the contactor (only ACs with a relay)
+  backup <room>              what the room controller does without a server   e.g. backup 101
   speed <n>                  simulated minutes per real second (0 = as fast as possible)
   pause / resume
   quit"""
@@ -86,6 +87,9 @@ def run_command(sim, line, control):
                 channel = args[2].lower() if len(args) > 2 else "ir"
                 sim.command(args[0], action, setpoint=setpoint, channel=channel)
             return ""
+        if cmd == "backup":
+            room = sim.get_room(args[0])
+            return sim.backups[room.id].describe(sim.clock)
         if cmd == "speed":
             control["speed"] = float(args[0])
             return f"speed = {control['speed']:g} simulated minutes per second"
@@ -105,12 +109,20 @@ def run_command(sim, line, control):
 
 # ---------- sending readings to the server ----------
 
+def _json_or_empty(data):
+    try:
+        return json.loads(data or b"{}")
+    except ValueError:
+        return {}
+
+
 class Sender(threading.Thread):
     """Sends readings in the background so a slow/missing server never stops the simulation."""
 
-    def __init__(self, url, log_file=None, enabled=True):
+    def __init__(self, url, log_file=None, enabled=True, on_answer=None):
         super().__init__(daemon=True)
         self.url = url
+        self.on_answer = on_answer  # on_answer(message, answer): the server answered one message
         self.enabled = enabled
         self.log_file = log_file
         self.queue = queue.Queue()
@@ -143,9 +155,11 @@ class Sender(threading.Thread):
                 headers={"Content-Type": "application/json"},
             )
             try:
-                with urllib.request.urlopen(req, timeout=3):
-                    pass
+                with urllib.request.urlopen(req, timeout=3) as res:
+                    answer = res.read()
                 self.sent += 1
+                if self.on_answer:
+                    self.on_answer(msg, _json_or_empty(answer))
             except (urllib.error.URLError, OSError) as e:
                 # One failure = the server is down or has no such endpoint yet. Skip the batch.
                 self.failed_batches += 1
@@ -236,7 +250,7 @@ def console_thread(sim, lock, control):
 
 def flush_events(sim, quiet):
     for t, text in sim.events:
-        important = text.startswith(("FAULT", "server", "faults cleared", "all faults"))
+        important = text.startswith(("FAULT", "server", "backup", "faults cleared", "all faults"))
         if not quiet or important:
             print(f"[{t}] {text}", flush=True)
     sim.events.clear()
@@ -289,7 +303,11 @@ def main(argv=None):
     control = {"speed": args.speed, "paused": False, "quit": False}
 
     log_file = open(args.log, "a", encoding="utf-8") if args.log else None
-    sender = Sender(args.server, log_file, enabled=not args.no_send)
+    def on_answer(msg, answer):
+        with lock:
+            sim.server_answered(msg, answer)
+
+    sender = Sender(args.server, log_file, enabled=not args.no_send, on_answer=on_answer)
     sender.start()
 
     http = None

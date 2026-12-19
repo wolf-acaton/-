@@ -8,6 +8,7 @@ import AlertsPage from "./pages/AlertsPage.jsx";
 import SavingsPage from "./pages/SavingsPage.jsx";
 import FaultsPage from "./pages/FaultsPage.jsx";
 import AcCardPage from "./pages/AcCardPage.jsx";
+import CleaningPage from "./pages/CleaningPage.jsx";
 import MaintenanceReportPage from "./pages/MaintenanceReportPage.jsx";
 import OverviewPage from "./pages/OverviewPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
@@ -26,7 +27,9 @@ export default function App() {
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/savings" element={<SavingsPage />} />
             <Route path="/faults" element={<FaultsPage />} />
+            <Route path="/ac" element={<AcCardPage />} />
             <Route path="/ac/:id" element={<AcCardPage />} />
+            <Route path="/cleaning" element={<CleaningPage />} />
             <Route path="/maintenance-report" element={<MaintenanceReportPage />} />
             <Route path="/overview" element={<OverviewPage />} />
             <Route path="/settings" element={<SettingsPage />} />
