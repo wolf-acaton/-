@@ -182,5 +182,68 @@ class TestWhoCanGetAMessage(MessageTestBase):
         self.assertFalse(can_prepare_message({"kind": "sensor", "status": "open"}))
 
 
+class TestMessageApi(MessageTestBase):
+    def setUp(self):
+        super().setUp()
+        self.fault = self.open_fault()
+
+    def post(self, fault_id=None, username="caretaker"):
+        headers = self.login(username) if username else {}
+        return self.client.post(f"/api/faults/{fault_id or self.fault}/technician-message", headers=headers)
+
+    def test_caretaker_gets_the_message(self):
+        res = self.post()
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json(), {"message": self.message(self.fault)})
+        self.assertIn(self.tag, res.json()["message"])
+
+    def test_secretary_and_management_are_refused(self):
+        for username in ("secretary_h", "secretary_d", "management"):
+            self.assertEqual(self.post(username=username).status_code, 403, username)
+
+    def test_no_login_is_refused(self):
+        self.assertEqual(self.post(username=None).status_code, 401)
+
+    def test_unknown_fault(self):
+        self.assertEqual(self.post(9999).status_code, 404)
+
+    def test_sensor_and_closed_faults_are_refused(self):
+        with connect(self.path) as conn:
+            sensor = create_fault(conn, "sensor", "auto", "שותק", room_id="205", sensor="presence")["id"]
+        closed = self.suspect("101-A")
+        self.act(closed, "false_alarm", self.caretaker)
+        for fault_id in (sensor, closed):
+            res = self.post(fault_id)
+            self.assertEqual(res.status_code, 400, res.text)
+            self.assertIn("הודעה לטכנאי", res.json()["detail"])
+
+    def test_secretary_is_refused_before_the_fault_is_looked_up(self):
+        self.assertEqual(self.post(9999, username="secretary_h").status_code, 403)
+
+    def test_button_flag_in_the_list_and_in_one_fault(self):
+        with connect(self.path) as conn:
+            create_fault(conn, "sensor", "auto", "שותק", room_id="205", sensor="presence")
+        closed = self.suspect("101-A")
+        self.act(closed, "false_alarm", self.caretaker)
+        flags = {}
+        for username in ("caretaker", "secretary_h", "management"):
+            rows = self.client.get("/api/faults?include_closed=true", headers=self.login(username)).json()
+            flags[username] = {(f["kind"], f["status"]): f["can_prepare_message"] for f in rows}
+        self.assertEqual(flags["caretaker"], {("ac", "open"): True, ("sensor", "suspect"): False,
+                                              ("ac", "closed"): False})
+        for username in ("secretary_h", "management"):
+            self.assertFalse(any(flags[username].values()), username)
+        one = self.client.get(f"/api/faults/{self.fault}", headers=self.login("caretaker")).json()
+        self.assertTrue(one["can_prepare_message"])
+
+    def test_request_changes_nothing(self):
+        with connect(self.path) as conn:
+            before = conn.execute("SELECT status, updated_at FROM faults WHERE id = ?", (self.fault,)).fetchone()
+        self.post()
+        with connect(self.path) as conn:
+            after = conn.execute("SELECT status, updated_at FROM faults WHERE id = ?", (self.fault,)).fetchone()
+        self.assertEqual(tuple(before), tuple(after))
+
+
 if __name__ == "__main__":
     unittest.main()

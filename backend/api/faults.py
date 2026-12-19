@@ -33,6 +33,7 @@ from faults import (
     list_faults,
     record_repair,
 )
+from technician_message import build_message, can_prepare_message
 
 router = APIRouter(prefix="/api/faults", tags=["faults"])
 
@@ -57,6 +58,7 @@ def _with_actions(fault, user):
         **fault,
         "actions": allowed_actions(fault, user) if can_edit else [],
         "can_repair": can_edit and fault["status"] in TRANSITIONS["mark_fixed"]["from"],
+        "can_prepare_message": can_edit and can_prepare_message(fault),
         "can_edit": can_edit,
     }
 
@@ -164,3 +166,12 @@ def post_repair(fault_id: int, body: RepairRequest, user=Depends(get_current_use
         fault = record_repair(conn, fault_id, user=user, work_done=body.work_done, cost=body.cost,
                               technician=body.technician, repair_date=body.date)
         return _with_history(conn, fault, user)
+
+
+@router.post("/{fault_id}/technician-message")
+def post_technician_message(fault_id: int, user=Depends(get_current_user)):
+    """הודעה בעברית לטכנאי על תקלת מזגן פעילה (אישיו #102). אב הבית עורך ומעתיק, ושום דבר לא נשמר."""
+    if user["role"] != CARETAKER:
+        raise HTTPException(status_code=403, detail="רק אב הבית יכול להכין הודעה לטכנאי")
+    with _http_errors(), connect() as conn:
+        return {"message": build_message(conn, fault_id)}
