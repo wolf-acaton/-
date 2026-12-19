@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
 import { AcPower, Mark, temperatureText } from "./RoomCard.jsx";
@@ -61,7 +62,10 @@ export default function AcControl({ ac, canControl, onCommand }) {
   return (
     <section className="ac-card">
       <h3>
-        <bdi>{ac.tag}</bdi> ({ac.is_main ? "ראשי" : "משני"})
+        <Link to={`/ac/${encodeURIComponent(ac.tag)}`} title="כרטיס המזגן">
+          <bdi>{ac.tag}</bdi>
+        </Link>{" "}
+        ({ac.is_main ? "ראשי" : "משני"})
       </h3>
       <div>
         מצב: <AcPower running={ac.running && !powerCut} />

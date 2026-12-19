@@ -14,6 +14,7 @@ export const PARAM_LABELS = {
   grace_first_min: "לא פועל בדקות הראשונות של השיעור",
   only_after_system_off: "רק אחרי כיבוי של המערכת",
   short_break_max_min: "הפסקה קצרה עד (דקות)",
+  stayed_off_after_min: "בנות שנשארו אחרי השיעור האחרון: כיבוי אחרי שהחדר התרוקן (דקות)",
   two_acs_from: "שני מזגנים מ- (°)",
   two_acs_from_computer_room: "שני מזגנים בחדר מחשבים מ- (°)",
   on_at: "הדלקה ב- (°)",

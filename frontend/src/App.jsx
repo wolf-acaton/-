@@ -26,6 +26,7 @@ export default function App() {
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/savings" element={<SavingsPage />} />
             <Route path="/faults" element={<FaultsPage />} />
+            <Route path="/ac" element={<AcCardPage />} />
             <Route path="/ac/:id" element={<AcCardPage />} />
             <Route path="/maintenance-report" element={<MaintenanceReportPage />} />
             <Route path="/overview" element={<OverviewPage />} />
