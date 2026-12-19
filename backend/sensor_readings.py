@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 
 KEEP_DAYS = 365
 STALE_MINUTES = 15
@@ -21,6 +22,16 @@ def _to_int_bool(value):
     return 1 if value else 0
 
 
+def _valid_board_url(url):
+    """כתובת http תקינה של לוח, עם שם מחשב ופורט מספרי (אם יש). כתובת פגומה לא נשמרת."""
+    try:
+        parts = urlsplit(url)
+        parts.port  # זורק ValueError על פורט לא מספרי
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
 def save_message(conn, message):
     room_id = str(message.get("room_id", ""))
     room = conn.execute("SELECT id FROM rooms WHERE id = ?", (room_id,)).fetchone()
@@ -37,7 +48,7 @@ def save_message(conn, message):
             raise ReadingError(f"המזגן {ac.get('ac_id')} לא שייך לחדר {room_id}")
 
     command_url = message.get("command_url")
-    if command_url and str(command_url).startswith(("http://", "https://")):
+    if command_url and _valid_board_url(str(command_url)):
         conn.execute("UPDATE rooms SET command_url = ? WHERE id = ?", (str(command_url).rstrip("/"), room_id))
 
     conn.execute(

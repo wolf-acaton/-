@@ -30,7 +30,7 @@ python hardware/simulator/simulator.py
 | `--start 07:30 --end 22:30` | שעות היום המדומה |
 | `--no-send` | לא שולחים לשרת (למשל לפני שאישיו #8 מוכנה) |
 | `--log readings.jsonl` | שומרים כל קריאה לקובץ |
-| `--server URL` | לאן שולחים. ברירת מחדל: `http://localhost:8000/api/sensors/readings` |
+| `--server URL` | לאן שולחים. ברירת מחדל: `http://127.0.0.1:8000/api/sensors/readings` |
 | `--port 8100` | הפורט שבו הסימולטור מקבל פקודות מהשרת |
 | `--seed 2` | יום אחר. אותו seed = בדיוק אותו יום |
 | `--outside-min 24 --outside-max 33` | טמפרטורות בחוץ (לילה / צהריים) |
@@ -102,7 +102,7 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 
 ## מה השרת יכול לשלוח לסימולטור
 
-הסימולטור מאזין ב-`http://localhost:8100`:
+הסימולטור מאזין ב-`http://127.0.0.1:8100`:
 
 | בקשה | גוף | מה עושה |
 |---|---|---|

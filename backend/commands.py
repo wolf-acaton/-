@@ -1,16 +1,21 @@
+import http.client
 import json
 import os
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 
 from alerts import CARETAKER, create_alert
 from decision_log import record_decision
-from fault_detection import command_attempts, on_command_failed
+from fault_detection import SETPOINT_MARGIN, _mode_and_setpoint, command_attempts, on_command_failed
 from room_state import running_by_sensors
 from sensor_readings import current_time
 
-DEFAULT_HARDWARE_URL = "http://localhost:8100"
+# 127.0.0.1 ולא localhost: ב-Windows כל פנייה ל-localhost מנסה קודם IPv6 ומחכה כשתי שניות
+DEFAULT_HARDWARE_URL = "http://127.0.0.1:8100"
 # כמה פעמים שולחים פקודה לפני שמחליטים שהמזגן לא מגיב: commands_without_response בכלל BR-14 (ברירת מחדל 2)
 REMOTE_READINGS_NEEDED = 2
 
@@ -50,8 +55,57 @@ def transmit(payload, url):
     try:
         with urllib.request.urlopen(req, timeout=3):
             return True
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+        # ValueError / InvalidURL: כתובת פגומה של לוח. מזגן אחד לא מקבל את הפקודה, והשאר כן
         return False
+
+
+_outbox = ContextVar("outbox", default=None)
+
+
+@contextmanager
+def deferred_send():
+    """פקודות שנוצרות בתוך הבלוק נשלחות רק בסופו, אחרי שהמסד נשמר ושוחרר.
+
+        with deferred_send(), connect() as conn:   # הסדר חשוב: המסד נסגר לפני השליחה
+
+    כך המסד לא נשאר נעול בזמן שמחכים ללוחות: בכיבוי הלילה יש עשרות פקודות, ולוח שלא עונה מעכב
+    כל פקודה עד 3 שניות, ובינתיים קריאות החיישנים נכשלות ב-"database is locked".
+    בתוך הבלוק delivered הוא None. אם הבלוק נכשל, המסד מתבטל ושום פקודה לא נשלחת.
+    """
+    outbox = []
+    token = _outbox.set(outbox)
+    try:
+        yield
+    finally:
+        _outbox.reset(token)
+    transmit_all(outbox)
+
+
+def transmit_all(outbox):
+    """שולחת במקביל. פקודות לאותו מזגן נשלחות לפי הסדר."""
+    queues = {}
+    for payload, url in outbox:
+        queues.setdefault((url, payload["ac_id"]), []).append(payload)
+    if not queues:
+        return
+
+    def send(item):
+        (url, _), payloads = item
+        for payload in payloads:
+            transmit(payload, url)
+
+    with ThreadPoolExecutor(max_workers=min(16, len(queues))) as pool:
+        list(pool.map(send, queues.items()))
+
+
+def _dispatch(payload, url):
+    """שולחת עכשיו, או שומרת לסוף הבלוק של deferred_send (ואז מחזירה None)."""
+    outbox = _outbox.get()
+    if outbox is None:
+        return transmit(payload, url)
+    outbox.append((payload, url))
+    return None
 
 
 def monitoring_only(conn):
@@ -119,12 +173,32 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         (ac_id, action, channel, setpoint, mode, decision_id, sent_at, status),
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
-    delivered = transmit(_payload(command), room_command_url(conn, ac_id))
+    delivered = _dispatch(_payload(command), room_command_url(conn, ac_id))
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
             "monitoring_only": False, "decision_id": decision_id}
 
 
-def sensor_states(conn, ac_id, limit):
+# מזגן בלי חיישן זרם שהמערכת חושבת שהוא דולק, והאוויר לידו לא קר, בחדר שכבר קרוב ליעד:
+# אי אפשר לדעת אם הוא כבוי או שהמדחס שלו סתם נח (הגיע ליעד). זה לא "כבוי".
+# (כמו בזיהוי התקלות של #32: "לא דולק" רק כשהחדר רחוק מהיעד.)
+IDLE = "idle"
+
+
+def _maybe_idle(conn, ac_id, row, believed_on):
+    """האם "לא דולק" של הקריאה הזאת יכול להיות מזגן דולק שהמדחס שלו נח."""
+    if not believed_on or row["current_amps"] is not None or row["room_temp"] is None:
+        return False
+    mode, setpoint = _mode_and_setpoint(conn, ac_id)
+    if mode == "heat":
+        return row["room_temp"] > setpoint - SETPOINT_MARGIN
+    return row["room_temp"] < setpoint + SETPOINT_MARGIN
+
+
+def sensor_states(conn, ac_id, limit, believed_on=False):
+    """[(timestamp, True / False / None / IDLE)], מהקריאה האחרונה אחורה.
+
+    believed_on: המערכת חושבת שהמזגן דולק (פקודת הדלקה, או is_on). רק אז יכול לצאת IDLE.
+    """
     rows = conn.execute(
         "SELECT a.timestamp, a.temperature, a.current_amps, r.temperature AS room_temp "
         "FROM sensor_readings a "
@@ -133,8 +207,13 @@ def sensor_states(conn, ac_id, limit):
         "WHERE a.ac_id = ? ORDER BY a.timestamp DESC, a.id DESC LIMIT ?",
         (ac_id, limit),
     ).fetchall()
-    return [(r["timestamp"], running_by_sensors(r["current_amps"], r["temperature"], r["room_temp"]))
-            for r in rows]
+    states = []
+    for r in rows:
+        running = running_by_sensors(r["current_amps"], r["temperature"], r["room_temp"])
+        if running is False and _maybe_idle(conn, ac_id, r, believed_on):
+            running = IDLE
+        states.append((r["timestamp"], running))
+    return states
 
 
 def _word(command):
@@ -185,10 +264,15 @@ def verify_commands(conn, room_id, timestamp):
     max_attempts = command_attempts(conn) if pending else None
     results = []
     for command in pending:
-        states = sensor_states(conn, command["ac_id"], 1)
+        states = sensor_states(conn, command["ac_id"], 1, believed_on=EXPECTED_RUNNING[command["action"]])
         if not states or states[0][0] != timestamp or states[0][1] is None:
             continue
-        if states[0][1] == EXPECTED_RUNNING[command["action"]]:
+        if states[0][1] == IDLE:
+            # אין זרם, והחדר כבר קר: אי אפשר לאמת. לא שולחים שוב ולא מתריעים (#17, נמצא בבדיקה הכוללת #49)
+            conn.execute("UPDATE commands SET status = 'sent', checked_at = ? WHERE id = ?",
+                         (timestamp, command["id"]))
+            results.append((command["id"], "unverified"))
+        elif states[0][1] == EXPECTED_RUNNING[command["action"]]:
             conn.execute("UPDATE commands SET status = 'verified', checked_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
             results.append((command["id"], "verified"))
@@ -198,7 +282,7 @@ def verify_commands(conn, room_id, timestamp):
         elif command["attempts"] < max_attempts:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
-            transmit(_payload(command), room_command_url(conn, command["ac_id"]))
+            _dispatch(_payload(command), room_command_url(conn, command["ac_id"]))
             results.append((command["id"], "resent"))
         else:
             _fail(conn, command, timestamp)
@@ -215,12 +299,12 @@ def detect_remote_changes(conn, room_id, timestamp):
         ).fetchone()
         if busy:
             continue
-        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED)
+        states = sensor_states(conn, ac["id"], REMOTE_READINGS_NEEDED, believed_on=bool(ac["is_on"]))
         if len(states) < REMOTE_READINGS_NEEDED or states[0][0] != timestamp:
             continue
         values = {running for _, running in states}
-        if len(values) != 1 or None in values:
-            continue
+        if len(values) != 1 or None in values or IDLE in values:
+            continue  # IDLE: אולי רק המדחס נח, זה לא כיבוי בשלט
         running = values.pop()
         if running == bool(ac["is_on"]):
             continue

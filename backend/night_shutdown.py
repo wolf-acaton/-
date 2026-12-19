@@ -87,7 +87,8 @@ def _night_off_commands(conn, night_start, status):
 def _logged_since(conn, ac_id, action, since):
     """האם נרשמה ביומן פעולה כזאת על המזגן מאז since."""
     row = conn.execute(
-        "SELECT 1 FROM decisions WHERE ac_id = ? AND action = ? AND timestamp >= ?", (ac_id, action, since)
+        "SELECT 1 FROM decisions WHERE ac_id = ? AND action = ? AND timestamp >= ? AND would_do = 0",
+        (ac_id, action, since),
     ).fetchone()
     return row is not None
 
@@ -132,7 +133,7 @@ def _reconnect(conn):
     rows = conn.execute(
         "SELECT d.ac_id FROM decisions d JOIN acs a ON a.id = d.ac_id "
         "WHERE d.id = (SELECT MAX(x.id) FROM decisions x "
-        "              WHERE x.ac_id = d.ac_id AND x.action IN ('relay_off', 'relay_on')) "
+        "              WHERE x.ac_id = d.ac_id AND x.action IN ('relay_off', 'relay_on') AND x.would_do = 0) "
         "AND d.action = 'relay_off' AND d.rule_code = ? AND a.can_remote_power ORDER BY d.ac_id",
         (RULE,),
     ).fetchall()

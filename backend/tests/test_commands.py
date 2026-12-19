@@ -185,12 +185,66 @@ class TestCommands(unittest.TestCase):
         self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
         self.assertEqual(self.urls, ["http://192.168.1.31:8100", "http://192.168.1.31:8100"])
 
+    def test_malformed_board_address_is_ignored(self):
+        for url in ("http://192.168.1.5:80x", "http://", "https://:8100"):
+            msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
+            msg["command_url"] = url
+            self.assertEqual(self.client.post("/api/sensors/readings", json=msg).status_code, 200, url)
+        self.command("101-A", "on")
+        self.assertEqual(self.urls, [commands.hardware_url()])
+
+    def test_malformed_url_does_not_break_sending(self):
+        commands.transmit = self.old_transmit
+        self.assertFalse(commands.transmit({"ac_id": "101-A", "action": "off"}, "http://192.168.1.5:80x"))
+
     def test_bad_board_address_is_ignored(self):
         msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)
         msg["command_url"] = "file:///etc/passwd"
         self.client.post("/api/sensors/readings", json=msg)
         self.command("101-A", "on")
         self.assertEqual(self.urls, [commands.hardware_url()])
+
+    # ---------- מדחס שנח (#17, נמצא בבדיקה הכוללת #49) ----------
+    # מזגן בלי חיישן זרם, בחדר שכבר קרוב ליעד: המדחס נח, והאוויר לא קר.
+    # אי אפשר לדעת אם הפקודה בוצעה, אז לא שולחים שוב ולא מתריעים.
+
+    def test_room_at_target_command_left_unverified(self):
+        result = self.command("101-B", "on", setpoint=24)
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS, b_temp=24.1, room_temp=24.3)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "sent", "attempts": 1})
+        self.assertEqual(len([p for p in self.sent if p["ac_id"] == "101-B"]), 1)
+        self.assertEqual(self.rows("SELECT * FROM alerts WHERE type = 'command_failed'"), [])
+        self.assertEqual(self.rows("SELECT is_on FROM acs WHERE id = '101-B'")[0]["is_on"], 1)
+
+    def test_no_false_remote_off_while_compressor_rests(self):
+        self.command("101-B", "on", setpoint=24)
+        for t in ("09:05", "09:10", "09:15"):
+            self.send_reading("101", f"2026-12-17T{t}:00", OFF_AMPS, b_temp=24.1, room_temp=24.3)
+        remote = self.rows("SELECT * FROM decisions WHERE ac_id = '101-B' AND source = 'remote'")
+        self.assertEqual(remote, [])
+
+    def test_room_far_from_target_still_resends(self):
+        result = self.command("101-B", "on", setpoint=24)
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS, b_temp=27.0, room_temp=27.0)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "pending", "attempts": 2})
+
+    def test_cold_air_still_verifies(self):
+        result = self.command("101-B", "on", setpoint=24)
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS, b_temp=18.0, room_temp=24.3)
+        self.assertEqual(self.status_of(result["command_id"])["status"], "verified")
+
+    def test_ac_with_current_sensor_is_not_guessed(self):
+        """101-A יש לו חיישן זרם: זרם של מזגן כבוי = הפקודה לא בוצעה, גם בחדר קר."""
+        result = self.command("101-A", "on", setpoint=24)
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS, room_temp=24.3)
+        self.assertEqual(self.status_of(result["command_id"]), {"status": "pending", "attempts": 2})
+
+    def test_off_command_is_not_affected(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE acs SET is_on = 1 WHERE id = '101-B'")
+        result = self.command("101-B", "off")
+        self.send_reading("101", "2026-12-17T09:05:00", OFF_AMPS, b_temp=24.3, room_temp=24.3)
+        self.assertEqual(self.status_of(result["command_id"])["status"], "verified")
 
 
 if __name__ == "__main__":
