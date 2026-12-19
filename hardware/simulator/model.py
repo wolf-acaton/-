@@ -104,6 +104,7 @@ class Simulation:
         self.acs = {ac.id: ac for room in self.rooms.values() for ac in room.acs}
         self.events = []        # (time, text) - shown on the console
         self.stay_in_break = {}  # room_id -> bool for the current break
+        self.forced_empty = set()  # rooms everybody left in the middle of a lesson (command "leave")
         # Every room controller also runs the night shutdown and BR-10 when the server is down (#16)
         self.backups = {r.id: RoomBackup(SimRoomHardware(self, r)) for r in self.rooms.values()}
         self._update_presence(announce=False)
@@ -192,6 +193,22 @@ class Simulation:
         self.log(f"{who}: {ac.id} {action}{extra}{note}")
         return obeyed
 
+    # ---------- the class goes out in the middle of a lesson (for the demo, #49) ----------
+
+    def leave(self, room_id):
+        """Everybody leaves the room, even during a lesson, until back()."""
+        room = self.get_room(room_id)
+        self.forced_empty.add(room.id)
+        room.presence = False
+        self.log(f"everybody left room {room.id}")
+
+    def back(self, room_id):
+        room = self.get_room(room_id)
+        self.forced_empty.discard(room.id)
+        room.presence = bool(self.current_block(room.id)) or self.stay_in_break.get(room.id, False)
+        self.log(f"the girls are back in room {room.id}" if room.presence
+                 else f"room {room.id}: no lesson now, stays empty")
+
     # ---------- faults ----------
 
     def set_fault(self, kind, target, sensor=None):
@@ -271,6 +288,9 @@ class Simulation:
         minute = self.now_min()
         for room in self.rooms.values():
             block = self.current_block(room.id, minute)
+            if room.id in self.forced_empty:
+                room.presence = False  # the class went out (assembly, trip...) - lesson still on the timetable
+                continue
             if block:
                 room.presence = True
                 self.stay_in_break.pop(room.id, None)

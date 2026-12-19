@@ -131,5 +131,41 @@ class TestFaults(unittest.TestCase):
         self.assertIn("unknown command", run_command(sim, "dance", {}))
 
 
+class TestLeaveAndBack(unittest.TestCase):
+    """כל הבנות יוצאות באמצע שיעור וחוזרות (לדמו, #49)."""
+
+    def sim_in_lesson(self):
+        sim = Simulation(datetime(2026, 6, 15, 8, 5), seed=1,
+                         schedule={"101": [(8 * 60, 8 * 60 + 45, "lesson")]})
+        sim.step()
+        return sim
+
+    def test_leave_empties_the_room_during_a_lesson(self):
+        sim = self.sim_in_lesson()
+        self.assertTrue(room_msg(sim, "101")["presence"])
+        run_command(sim, "leave 101", {})
+        run_minutes(sim, 5)
+        self.assertFalse(room_msg(sim, "101")["presence"])
+
+    def test_back_returns_while_the_lesson_continues(self):
+        sim = self.sim_in_lesson()
+        sim.leave("101")
+        run_minutes(sim, 5)
+        run_command(sim, "back 101", {})
+        run_minutes(sim, 1)
+        self.assertTrue(room_msg(sim, "101")["presence"])
+
+    def test_back_after_the_lesson_stays_empty(self):
+        sim = self.sim_in_lesson()
+        sim.leave("101")
+        run_minutes(sim, 50)
+        sim.back("101")
+        run_minutes(sim, 1)
+        self.assertFalse(room_msg(sim, "101")["presence"])
+
+    def test_leave_needs_a_room(self):
+        self.assertIn("error", run_command(self.sim_in_lesson(), "leave", {}))
+
+
 if __name__ == "__main__":
     unittest.main()

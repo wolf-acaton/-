@@ -14,6 +14,7 @@
 מזגנים: קודם הראשי, ומזגן תקול (status = faulty) לא נבחר. מזגן שכבר דולק לפי היומן נספר.
 פעם אחת לכל שיעור: אם מישהי כיבתה בשלט אחרי הקירור מראש, לא מדליקים שוב.
 אם מישהי שינתה מזגן בשלט בזמן השיעור, BR-03 לא מדליק עד סוף השיעור (אישיו #28).
+גם הקירור מראש לשיעור הבא מחכה לסוף השיעור הזה (נמצא בבדיקה הכוללת, #49).
 
 מערכת השעות (אישיו #9) מגיעה לטבלה lessons. הקוד קורא ממנה בכל ריצה רק את השיעורים של היום
 שלא בוטלו (is_cancelled = 0), ולכן שיעור שבוטל לא מקבל קירור. שיעור שבוטל אחרי שהקירור מראש
@@ -115,6 +116,8 @@ def _precool(conn, room_id, now, lesson):
     window_start = start - timedelta(minutes=minutes_before)
     if now < window_start or _done_since(conn, room_id, PRECOOL_RULES, window_start):
         return []
+    if remote_change_in_lesson(conn, room_id, now):
+        return []  # מישהי כיבתה בשלט בשיעור שעוד נמשך: מחכים לסופו, ואז מקררים לשיעור הבא (#28, #49)
     acs = _room_acs(conn, room_id)
     missing = needed - sum(1 for ac in acs if ac["is_on"])
     reason = f"קירור מראש: בחוץ צפויות {outside:g}°, שיעור ב-{lesson['start_time']}"
