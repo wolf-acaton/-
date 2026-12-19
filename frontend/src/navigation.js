@@ -21,6 +21,8 @@ const screens = [
   // כולן צופות (השרת מסנן למזכירה את השנתון שלה), רק אב הבית עורך ומוסיף (#35)
   { to: "/ac", label: "כרטיסי מזגנים", roles: ALL },
   { to: "/ac/:id", label: "כרטיס מזגן", roles: ALL, inMenu: false },
+  // כולן צופות (השרת מסנן למזכירה את השנתון שלה), רק אב הבית לוחץ "נוקה" (#36)
+  { to: "/cleaning", label: "לניקוי", roles: ALL },
   { to: "/maintenance-report", label: "דוח תחזוקה", roles: ["caretaker", "management"] },
   { to: "/overview", label: "תצוגת מזכירה והנהלה", roles: ALL },
   { to: "/settings", label: "כללים והגדרות", roles: ALL }, // כולן צופות, רק אב הבית עורכת (#14)

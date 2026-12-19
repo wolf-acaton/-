@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta
@@ -358,6 +359,34 @@ class TestEndpoints(PrecoolingBase):
         self.assertEqual(data["location"], "בני ברק")
         self.assertEqual(len(data["hours"]), 24)
         self.assertEqual(data["hours"][8], {"hour": f"{DAY}T08:00", "temperature": 31.0, "source": "manual"})
+
+    def test_fetch_does_not_lock_the_database(self):
+        """המשיכה לוקחת כמה שניות ברשת. בזמן הזה חדר אחר צריך להצליח לכתוב למסד."""
+        writes = []
+
+        def fetch_while_another_room_writes():
+            other = sqlite3.connect(self.path, timeout=0.1)
+            try:
+                other.execute("UPDATE settings SET value = value WHERE key = 'closing_time'")
+                other.commit()
+                writes.append("ok")
+            except sqlite3.OperationalError as e:
+                writes.append(str(e))
+            finally:
+                other.close()
+            raise weather.WeatherError("אין אינטרנט")
+
+        old = weather.fetch_forecast, os.environ.get("AKLIMA_WEATHER_FETCH")
+        weather.fetch_forecast = fetch_while_another_room_writes
+        os.environ["AKLIMA_WEATHER_FETCH"] = "on"
+        try:
+            res = self.client.post("/api/sensors/readings", json={
+                "room_id": ROOM, "timestamp": at("07:00"), "presence": True, "room_temp": 22.0, "acs": []})
+        finally:
+            weather.fetch_forecast, fetch = old
+            os.environ["AKLIMA_WEATHER_FETCH"] = fetch or "off"
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(writes, ["ok"])
 
 
 if __name__ == "__main__":
