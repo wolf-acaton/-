@@ -94,7 +94,7 @@ class TestSensorHealth(unittest.TestCase):
         for t in self.times("10:05", "10:15"):
             self.send(t, presence=None)
         with connect(self.path) as conn:
-            # רק התראות תקלת חיישן: בבדיקה הזאת אין שיעורים, אז "נוכחות בלי שיעור" (#43) היא נושא אחר
+            # רק התראות תקלת חיישן: תזכורות (#42, לפי שעון השרת) ו"נוכחות בלי שיעור" (#43, אין שיעורים) הן נושא אחר
             alerts = [dict(r) for r in conn.execute(
                 "SELECT type, recipient_role FROM alerts WHERE type = 'sensor_fault'")]
         self.assertEqual(alerts, [{"type": "sensor_fault", "recipient_role": "caretaker"}])
