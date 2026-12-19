@@ -99,3 +99,6 @@
 #define PRESENCE_STABLE_SEC      5  // presence must stay changed this long before we report it
 #define MIN_SECONDS_BETWEEN_SENDS 15 // never flood the server
 #define RETRY_SEC               30  // server down: try again this often
+// Backup without a server (issue #16): after this long without an answer, the controller runs
+// the night shutdown and the computer room protection itself.
+#define BACKUP_OFFLINE_AFTER_SEC 600

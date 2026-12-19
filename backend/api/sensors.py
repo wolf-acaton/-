@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
+from board_command import recheck_expired
 from breaks import run_breaks
 from cleaning import check_cleaning
 from commands import process_reading
@@ -14,6 +15,7 @@ from fault_detection import run_fault_detection
 from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
+from offline_backup import backup_settings, record_offline_actions
 from one_ac import run_one_ac
 from precooling import run_precooling
 from presence_sensor import run_presence_sensor
@@ -41,6 +43,8 @@ class RoomMessage(BaseModel):
     presence: Optional[bool] = None
     room_temp: Optional[float] = None
     acs: list[AcReading] = []
+    # מה שהרכיב עשה לבד כשהשרת לא היה זמין (אישיו #16). פריט לא תקין לא נרשם
+    offline_actions: list = []
 
 
 @router.post("/readings")
@@ -53,6 +57,8 @@ def receive_readings(message: RoomMessage):
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
             timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
+            # לפני process_reading: כיבוי של הרכיב לא ייראה כמו שינוי בשלט
+            offline = record_offline_actions(conn, message.room_id, message.offline_actions, message.timestamp)
             checks = process_reading(conn, message.room_id, message.timestamp)
             repairs = run_repair_check(conn, message.room_id, message.timestamp)  # #45: בדיקה אחרי תיקון
             suspected = run_fault_detection(conn, message.room_id, message.timestamp)  # #32: חשד לתקלה
@@ -66,6 +72,8 @@ def receive_readings(message: RoomMessage):
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
             presence_alerts = run_presence_sensor(conn, message.room_id, message.timestamp)  # #30
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
+            board = recheck_expired(conn, message.room_id, message.timestamp)
+            backup = backup_settings(conn, message.room_id, message.timestamp)  # אחרון, כדי לשלוח את המצב אחרי כל הכללים
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
     with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
@@ -74,7 +82,8 @@ def receive_readings(message: RoomMessage):
             "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
             "precooling": precooling, "one_ac": one_ac, "sensor_faults": sensor_faults,
             "fault_suspects": suspected, "cleaning_alerts": cleaning, "repair_checks": repairs,
-            "presence_sensor": presence_alerts}
+            "presence_sensor": presence_alerts, "board_command_expired": board,
+            "offline_actions": offline, "backup": backup}
 
 
 @router.get("/status")

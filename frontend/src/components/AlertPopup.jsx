@@ -77,7 +77,7 @@ export default function AlertPopup() {
         <p>{alert.message}</p>
         {alert.needs_response ? (
           <>
-            <Countdown alert={alert} />
+            {alert.countdown_minutes && <Countdown alert={alert} />}
             <div className="popup-buttons">
               <button disabled={busy} onClick={() => choose("keep_on")}>להשאיר פועל</button>
               <button disabled={busy} onClick={() => choose("turn_off")}>לכבות עכשיו</button>

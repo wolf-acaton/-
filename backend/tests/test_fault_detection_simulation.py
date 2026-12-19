@@ -80,11 +80,14 @@ class SimulatedDay(unittest.TestCase):
                 "SELECT ac_id, source, status, opened_at, description FROM faults WHERE kind = 'ac' ORDER BY id")]
 
     def system_command(self, ac_id):
-        """המערכת שולחת פקודה (כמו מהלוח): הדלקה אם המזגן כבוי בסימולטור, כיבוי אם הוא דולק."""
+        """המערכת שולחת פקודה: הדלקה אם המזגן כבוי בסימולטור, כיבוי אם הוא דולק.
+
+        מקור "system" ולא "dashboard": פקודה מהלוח חוסמת את הכללים 60 דקות (BR-11, #40), וזה לא נבדק כאן.
+        """
         def run(sim):
             action = "off" if sim.get_ac(ac_id).running else "on"
             with connect(self.path) as conn:
-                send_command(conn, ac_id, action, "בדיקה מהסימולטור", "dashboard")
+                send_command(conn, ac_id, action, "בדיקה מהסימולטור", "system")
         return run
 
     # ---------- טסטים ----------

@@ -10,11 +10,13 @@
 שעות הפעילות (active_from עד active_until) נקבעות במסך הכללים. שתי שעות שוות = כל היום.
 טווח שבו active_from מאוחר מ-active_until עובר את חצות (למשל 06:00 עד 01:00).
 במצב "מעקב בלבד" הכלל רק רושם ביומן "הייתי עושה..." (send_command מטפלת בזה).
+פקודה מהלוח בתוקף (BR-11, אישיו #40) חוסמת רק את המזגן שלה: הכלל יכול להדליק את המזגן השני.
 """
 
 from datetime import datetime
 
 from api.settings import read_rule
+from board_command import rules_may_act
 from commands import send_command
 from room_state import main_working_ac, room_state
 from second_ac import suspected_ac_ids
@@ -58,11 +60,12 @@ def _send(conn, ac_id, action, reason):
     return (ac_id, action)
 
 
-def _turn_on_if_hot(conn, room_id, state, on_at):
+def _turn_on_if_hot(conn, room_id, state, free, on_at):
+    """free: המזגנים שהכלל יכול לגעת בהם. מזגן דולק כלשהו בחדר (גם מהלוח) מספיק."""
     temp = state["temperature"]
     if temp is None or temp < on_at or any(ac["running"] for ac in state["acs"]):
         return []
-    ac = main_working_ac(state["acs"], suspected_ac_ids(conn, room_id))
+    ac = main_working_ac(free, suspected_ac_ids(conn, room_id))
     if ac is None:
         return []
     return [_send(conn, ac["id"], "on", f"הגנה על חדר מחשבים: החדר ריק וחם ({temp:g}°)")]
@@ -86,14 +89,16 @@ def run_computer_room_protection(conn, room_id, timestamp):
     state = room_state(conn, room)
     if state["presence"]:
         return []  # יש בנות בחדר: הכלל לא מדליק ולא מכבה
+    # פקודה מהלוח בתוקף (BR-11, אישיו #40): לא נוגעים במזגן הזה, רק באחרים
+    free = [ac for ac in state["acs"] if rules_may_act(conn, ac["id"])]
 
     params = rule["params"]
     now = datetime.fromisoformat(str(timestamp)).replace(tzinfo=None)
     active = in_active_hours(now, params["active_from"], params["active_until"])
-    ours = [ac for ac in state["acs"] if turned_on_by_rule(conn, ac["id"])]
+    ours = [ac for ac in free if turned_on_by_rule(conn, ac["id"])]
     if ours:
         reason = _off_reason(state, params["off_at"], active)
         return [_send(conn, ac["id"], "off", reason) for ac in ours] if reason else []
     if not active:
         return []
-    return _turn_on_if_hot(conn, room_id, state, params["on_at"])
+    return _turn_on_if_hot(conn, room_id, state, free, params["on_at"])

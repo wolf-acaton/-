@@ -21,6 +21,7 @@
 """
 
 from api.settings import read_rule
+from board_command import rules_may_act
 from commands import send_command
 from decision_log import last_on_off
 from room_state import running_by_sensors
@@ -93,8 +94,8 @@ def _setpoint(conn):
 def _turn_on_other(conn, ac_id, reason):
     """מפעילה את המזגן השני אם הוא לא דולק. מחזירה (id, tag, monitoring_only) או None."""
     other = _other_ac(conn, ac_id)
-    if other is None or _running_now(conn, other["id"]):
-        return None
+    if other is None or _running_now(conn, other["id"]) or not rules_may_act(conn, other["id"]):
+        return None  # אין מזגן שני תקין, הוא כבר דולק, או שיש עליו פקודה מהלוח בתוקף (#40)
     last = last_on_off(conn, other["id"])
     if last is not None and last["action"] == "on" and last["source"] == "auto" and last["rule_code"] == RULE:
         return None  # כבר הפעלנו אותו (למשל ברגע החשד), והוא עוד לא הספיק להראות שהוא דולק
@@ -123,7 +124,7 @@ def on_confirmed(conn, ac_id):
     needed = room_needs_cooling(conn, ac_id)
     done = []
     last = last_on_off(conn, ac_id)
-    if _running_now(conn, ac_id) and last is not None and last["action"] == "on" and last["source"] == "auto":
+    if rules_may_act(conn, ac_id) and _running_now(conn, ac_id) and last is not None and last["action"] == "on" and last["source"] == "auto":
         send_command(conn, ac_id, "off", f"התקלה ב-{tag} אושרה: המזגן התקול לא מופעל עד התיקון",
                      "auto", rule_code=RULE)
         done.append((ac_id, "off"))
@@ -140,6 +141,8 @@ def on_fixed(conn, ac_id):
     mine = last_on_off(conn, ac_id)
     if mine is not None and mine["action"] == "on":
         return []  # כבר דולק (או שכבר ביקשו להדליק אותו)
+    if not rules_may_act(conn, ac_id):
+        return []  # פקודה מהלוח בתוקף (#40)
     others = conn.execute("SELECT id FROM acs WHERE room_id = ? AND id != ?", (ac["room_id"], ac_id)).fetchall()
     covering = False
     for other in others:
