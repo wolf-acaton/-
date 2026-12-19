@@ -80,7 +80,7 @@ function greeting(hour) {
 function Hero({ user, floors, faults }) {
   const sum = (key) => floors.reduce((total, floor) => total + floor[key], 0);
   const now = new Date();
-  // לאדם: השם הפרטי ("יוסף"). להנהלה: השם המלא ("הנהלת הסמינר")
+  // לאדם: השם הפרטי ("יהודה"). להנהלה: השם המלא ("הנהלת הסמינר")
   const name = user?.name?.trim() ?? "";
   const first = user?.role === "management" ? name : name.split(/\s+/)[0];
   const day = now.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long" });
