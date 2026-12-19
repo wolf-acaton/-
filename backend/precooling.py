@@ -13,6 +13,7 @@
 
 מזגנים: קודם הראשי, ומזגן תקול (status = faulty) לא נבחר. מזגן שכבר דולק לפי היומן נספר.
 פעם אחת לכל שיעור: אם מישהי כיבתה בשלט אחרי הקירור מראש, לא מדליקים שוב.
+אם מישהי שינתה מזגן בשלט בזמן השיעור, BR-03 לא מדליק עד סוף השיעור (אישיו #28).
 
 מערכת השעות (אישיו #9) מגיעה לטבלה lessons. הקוד קורא ממנה בכל ריצה רק את השיעורים של היום
 שלא בוטלו (is_cancelled = 0), ולכן שיעור שבוטל לא מקבל קירור. שיעור שבוטל אחרי שהקירור מראש
@@ -25,6 +26,7 @@ from datetime import datetime, time, timedelta
 
 from api.settings import read_rule
 from commands import send_command
+from remote_control import remote_change_in_lesson
 from weather import outside_temp_at, refresh_forecast
 
 PRECOOL_RULES = ("BR-01", "BR-02")
@@ -156,6 +158,8 @@ def _cool_in_lesson(conn, room_id, now, lesson):
     outside = outside_temp_at(conn, start)
     if not rule["is_active"] or (outside is not None and outside >= rule["params"]["outside_below"]):
         return []  # ביום חם הקירור מראש כבר הדליק
+    if remote_change_in_lesson(conn, room_id, now):
+        return []  # מישהי שינתה בשלט בשיעור הזה: לא מתערבים עד סוף השיעור (BR-17, אישיו #28)
     reading = _latest_room_reading(conn, room_id)
     if reading is None or reading["temperature"] is None or reading["presence"] == 0:
         return []  # חדר ריק: אין למה לקרר

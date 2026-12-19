@@ -15,6 +15,7 @@ from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
+from remote_control import run_remote_rules
 from repair_check import run_repair_check
 from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
@@ -57,6 +58,7 @@ def receive_readings(message: RoomMessage):
             protection = run_computer_room_protection(conn, message.room_id, message.timestamp)
             empty_room = run_empty_room(conn, message.room_id, message.timestamp)
             breaks = run_breaks(conn, message.room_id, message.timestamp)
+            remote = run_remote_rules(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
@@ -65,9 +67,9 @@ def receive_readings(message: RoomMessage):
     with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
-            "empty_room": empty_room, "breaks": breaks, "timetable": timetable, "precooling": precooling,
-            "sensor_faults": sensor_faults, "fault_suspects": suspected, "cleaning_alerts": cleaning,
-            "repair_checks": repairs}
+            "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
+            "precooling": precooling, "sensor_faults": sensor_faults, "fault_suspects": suspected,
+            "cleaning_alerts": cleaning, "repair_checks": repairs}
 
 
 @router.get("/status")
