@@ -44,7 +44,7 @@ class TestRealBuildingDay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
-        cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date=DAY)
+        cls.path, _ = seed(Path(cls.tmp) / "test.db", lessons_date=DAY)
         cls.sim = Simulation(datetime.fromisoformat(f"{DAY}T07:00:00"), seed=3)
         cls.sent = []
         cls.night_actions = []
@@ -154,7 +154,7 @@ class TestRealBuildingRules(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
 
     def visible(self, conn, username):
         sql, params = visible_rooms_sql(user(conn, username))

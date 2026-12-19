@@ -57,7 +57,7 @@ class SimulatedRepair(unittest.TestCase):
     def run_day(self, seed_value, start, end, outside=(30, 38), events=()):
         """events: [(HH:MM, פונקציה שמקבלת את הסימולטור)]. מחזירה את החשדות שנפתחו: [(HH:MM, מזגן, סוג)]."""
         hh, mm = map(int, start.split(":"))
-        self.sim = Simulation(DAY.replace(hour=hh, minute=mm), seed=seed_value,
+        self.sim = Simulation(DAY.replace(hour=hh, minute=mm), data="demo", seed=seed_value,
                               outside_min=outside[0], outside_max=outside[1])
         end_min = int(end[:2]) * 60 + int(end[3:])
         events = sorted(((int(t[:2]) * 60 + int(t[3:]), fn) for t, fn in events), key=lambda e: e[0])

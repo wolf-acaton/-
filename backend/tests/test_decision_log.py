@@ -16,7 +16,7 @@ from decision_log import DecisionError, get_decisions, get_work_hours, record_de
 class TestDecisionLog(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", data="demo", lessons_date="2026-12-17")
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         with connect(self.path) as conn:
             # start from zero hours so the numbers are easy to check
             conn.execute("UPDATE acs SET work_hours = 0, hours_since_cleaning = 0")
@@ -136,7 +136,7 @@ class TestDecisionAPI(unittest.TestCase):
         import os
         from fastapi.testclient import TestClient
         cls.tmp = tempfile.mkdtemp()
-        cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", data="demo", lessons_date="2026-12-17")
+        cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         cls.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(cls.path)
         with connect(cls.path) as conn:

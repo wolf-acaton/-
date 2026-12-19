@@ -167,7 +167,7 @@ class TestWithSimulator(PresenceTestCase):
             from model import Simulation
         finally:
             sys.path.remove(str(SIMULATOR_DIR))
-        sim = Simulation(datetime(2026, 12, 17, 9, 55), seed=1)
+        sim = Simulation(datetime(2026, 12, 17, 9, 55), data="demo", seed=1)
         sim.command(f"{ROOM}-A", "on", setpoint=24)
         sim.set_fault("sensor", ROOM, "presence")  # החיישן מנותק
         for _ in range(95):  # 09:55 עד 11:30

@@ -31,7 +31,7 @@ class BackupTest(unittest.TestCase):
     def start(self, hhmm, room_id="101", answered_min_before=OFFLINE_AFTER_MIN, **changes):
         """A simulation at hhmm. The server last answered room_id `answered_min_before` minutes ago."""
         h, m = map(int, hhmm.split(":"))
-        self.sim = Simulation(DAY.replace(hour=h, minute=m), seed=1)
+        self.sim = Simulation(DAY.replace(hour=h, minute=m), data="demo", seed=1)
         self.backup = self.sim.backups[room_id]
         answer = {"backup": settings(room_id, computer_room=room_id.startswith("4"), **changes)}
         sent_at = self.sim.clock - timedelta(minutes=answered_min_before)
