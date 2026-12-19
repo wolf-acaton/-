@@ -170,14 +170,33 @@ class TestComputerRoomProtection(unittest.TestCase):
 
     # ---------- מתי מכבים ----------
 
-    def test_board_command_wins_until_it_expires(self):
-        """אישיו #40: כיבוי מהלוח בתוקף 60 דקות, ובזמן הזה BR-10 לא מדליק."""
-        self.send("401", "22:55", 25.0)
+    def board_off(self, *ac_ids):
         with connect(self.path) as conn:
-            commands.send_command(conn, "401-A", "off", "כיבוי מהלוח", "dashboard")
+            for ac_id in ac_ids:
+                commands.send_command(conn, ac_id, "off", "כיבוי מהלוח", "dashboard")
+
+    def test_board_off_blocks_only_its_own_ac(self):
+        """אישיו #40: כיבוי מהלוח של 401-A בתוקף 60 דקות, ו-BR-10 מדליק את 401-B."""
+        self.send("401", "22:55", 25.0)
+        self.board_off("401-A")
+        self.assertEqual(self.send("401", "23:00", 30.0), [("401-B", "on")])
+        self.assertEqual(self.send("401", "23:05", 31.0, b_amps=ON_AMPS), [])
+        self.assertEqual(self.send("401", "23:55", 31.0, b_amps=ON_AMPS), [])  # כבר יש מזגן דולק
+
+    def test_board_off_on_both_acs_wins_until_it_expires(self):
+        self.send("401", "22:55", 25.0)
+        self.board_off("401-A", "401-B")
         self.assertEqual(self.send("401", "23:00", 30.0), [])
         self.assertEqual(self.send("401", "23:50", 31.0), [])
         self.assertEqual(self.send("401", "23:55", 31.0), [("401-A", "on")])
+
+    def test_board_on_is_not_turned_off_when_the_room_cools(self):
+        self.send("401", "22:55", 25.0)
+        with connect(self.path) as conn:
+            commands.send_command(conn, "401-A", "on", "הדלקה מהלוח", "dashboard")
+        self.assertEqual(self.send("401", "23:00", 31.0, a_amps=ON_AMPS), [])  # כבר דולק: לא מדליקים את B
+        self.assertEqual(self.send("401", "23:30", 27.0, a_amps=ON_AMPS), [])
+        self.assertEqual(self.sent[-1]["action"], "on")
 
     def test_girls_came_in_the_ac_stays_on(self):
         self.turn_on_401()
