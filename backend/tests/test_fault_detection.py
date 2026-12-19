@@ -95,9 +95,10 @@ class FaultDetectionBase(unittest.TestCase):
                          "FROM faults WHERE kind = 'ac' ORDER BY id")
 
     def alerts(self):
-        # בלי תזכורות #42: הן לפי שעון השרת, והתאריך בטסט כבר עבר
-        return self.rows("SELECT type, ac_id, recipient_role FROM alerts WHERE type != 'fault_reminder' "
-                         "ORDER BY id")
+        # רק ההתראות של התקלות והפקודות. בלי תזכורות #42 (לפי שעון השרת, והתאריך בטסט כבר עבר),
+        # ובלי "נוכחות בלי שיעור" (#43: בטסטים האלה אין שיעורים)
+        return self.rows("SELECT type, ac_id, recipient_role FROM alerts "
+                         "WHERE type IN ('fault_suspect', 'command_failed') ORDER BY id")
 
     def command(self, ac_id, action, **kw):
         with connect(self.path) as conn:
