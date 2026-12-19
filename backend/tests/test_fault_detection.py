@@ -444,7 +444,10 @@ class TestNoResponseToCommands(FaultDetectionBase):
         for t in ("09:05", "09:10"):
             self.send(t, a_amps=OFF, a_temp=24.0, room_temp=24.3, b_temp=24.0)
         self.assertEqual(self.ac_faults(), [])
-        self.assertEqual([a["type"] for a in self.alerts()], ["command_failed"])
+        # גם לא "פקודה לא בוצעה": אי אפשר לדעת, אז הפקודה נשארת "נשלחה" בלי אימות (#17, אחרי #49)
+        self.assertEqual(self.alerts(), [])
+        last = self.rows("SELECT status FROM commands WHERE ac_id = '101-B' ORDER BY id DESC LIMIT 1")[0]
+        self.assertEqual(last["status"], "sent")
 
     def test_relay_command_is_not_an_ac_fault(self):
         self.command("101-A", "relay_off")
