@@ -432,6 +432,16 @@ function Card({ tag, acs }) {
         כרטיס מזגן <bdi>{card.tag}</bdi>
       </h1>
       <Summary card={card} />
+      {card.replacement_reasons.length > 0 && (
+        <div className="ac-replace">
+          <strong>מומלץ לשקול החלפה</strong>
+          <ul>
+            {card.replacement_reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {editing ? (
         <EditCard
           card={card}
