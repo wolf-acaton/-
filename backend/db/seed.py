@@ -68,7 +68,7 @@ RULES = [
     ("BR-07", "חזרה לחדר", "A",
      {"only_after_system_off": True}, 1, None),
     ("BR-08", "הפסקה", "A",
-     {"short_break_max_min": 15}, 1, None),
+     {"short_break_max_min": 15, "stayed_off_after_min": 15}, 1, None),
     ("BR-09", "מזגן אחד מספיק", "A",
      {"two_acs_from": 27, "two_acs_from_computer_room": 26}, 1, None),
     ("BR-10", "הגנה על חדרי מחשבים", "A",
