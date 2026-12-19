@@ -29,20 +29,16 @@ def reading(room_id, timestamp, a_amps, b_temp=27.0, room_temp=27.0, presence=Tr
     }
 
 
-def without_precooling(path):
-    """הקירור מראש (#20) מדליק מזגן בשיעור כשחם בחדר (27° בקריאות כאן). בטסטים של הפקודות
-    הוא שולח פקודות נוספות שהטסטים לא מצפים להן, ולכן מכבים אותו."""
-    with connect(path) as conn:
-        conn.execute("UPDATE rules SET is_active = 0 WHERE code IN ('BR-01', 'BR-02', 'BR-03')")
-
-
 class TestCommands(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
-        without_precooling(self.path)
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
+        # הבדיקות כאן על שליחת פקודות, לא על הקירור מראש (#20): בנתוני הדמה יש שיעור בחדר 101
+        # ב-08:50–09:35, ובלי זה BR-03 מדליק מזגן בקריאה של 09:00 ומוסיף פקודה שהבדיקות לא מצפות לה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code IN ('BR-01', 'BR-02', 'BR-03')")
         self.sent = []
         self.old_transmit = commands.transmit
         self.urls = []
