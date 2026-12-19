@@ -24,7 +24,7 @@ def can_prepare_message(fault):
 
 
 def _repair_outcomes(conn, fault_id):
-    """לכל תיקון של התקלה, לפי סדר הרישום: הערת הכישלון אם הבדיקה אחריו נכשלה, אחרת None.
+    """לכל תיקון של התקלה, לפי סדר הרישום: (נכשל?, הערת הכישלון).
 
     כל רישום תיקון (mark_fixed) בהיסטוריה של התקלה מקביל לשורה אחת בטבלת repairs, באותו סדר.
     התוצאה של התיקון היא המעבר שמגיע מיד אחריו: fix_failed = נכשל.
@@ -35,7 +35,7 @@ def _repair_outcomes(conn, fault_id):
         if entry["action"] == "mark_fixed":
             following = history[index + 1] if index + 1 < len(history) else None
             failed = following is not None and following["action"] == "fix_failed"
-            outcomes.append(following["note"] if failed else None)
+            outcomes.append((failed, following["note"] if failed else None))
     return outcomes
 
 
@@ -43,7 +43,7 @@ def _repairs_of_ac(conn, ac_id):
     """כל התיקונים של המזגן, מהישן לחדש, וליד כל אחד: האם הבדיקה אחריו נכשלה (failed_note)."""
     rows = conn.execute(
         "SELECT id, fault_id, date, work_done, cost, technician FROM repairs "
-        "WHERE ac_id = ? ORDER BY date, id", (ac_id,)).fetchall()
+        "WHERE ac_id = ? ORDER BY id", (ac_id,)).fetchall()  # סדר הרישום, כמו בהיסטוריה
     outcomes = {}  # fault_id -> תוצאות התיקונים שלה
     position = {}  # fault_id -> כמה תיקונים שלה כבר עברנו
     repairs = []
@@ -53,10 +53,9 @@ def _repairs_of_ac(conn, ac_id):
             outcomes[fault_id] = _repair_outcomes(conn, fault_id)
         index = position.get(fault_id, 0)
         position[fault_id] = index + 1
-        failed = index < len(outcomes[fault_id]) and outcomes[fault_id][index] is not None
-        repairs.append({**dict(row), "failed": failed,
-                        "failed_note": outcomes[fault_id][index] if failed else None})
-    return repairs
+        failed, note = outcomes[fault_id][index] if index < len(outcomes[fault_id]) else (False, None)
+        repairs.append({**dict(row), "failed": failed, "failed_note": note})
+    return sorted(repairs, key=lambda r: (r["date"], r["id"]))
 
 
 def collect_facts(conn, fault_id):
@@ -91,7 +90,9 @@ def _repair_line(repair):
         details.append(f"עלות: {_money(repair['cost'])} ₪")
     line = f"- {day}: {repair['work_done']}" + (f" ({', '.join(details)})" if details else "")
     if repair["failed"]:
-        line += f"\n  הבדיקה אחרי התיקון נכשלה והתקלה נפתחה מחדש: {repair['failed_note']}"
+        line += "\n  הבדיקה אחרי התיקון נכשלה והתקלה נפתחה מחדש"
+        if repair["failed_note"]:
+            line += f": {repair['failed_note']}"
     return line
 
 

@@ -125,7 +125,14 @@ function TechnicianMessage({ text, onChange, onClose }) {
     <div className="technician-message">
       <label>
         הודעה לטכנאי (אפשר לערוך)
-        <textarea value={text} onChange={(e) => onChange(e.target.value)} rows={16} />
+        <textarea
+          value={text}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setCopyState(""); // מה שהועתק כבר לא זהה לטקסט
+          }}
+          rows={16}
+        />
       </label>
       <button type="button" onClick={copy}>
         העתקה

@@ -128,6 +128,16 @@ class TestRepairHistory(MessageTestBase):
         self.assertLess(text.index("הבדיקה אחרי התיקון נכשלה"), second)
         self.assertEqual([r["failed"] for r in self.facts(fault_id)["repairs"]], [True, False])
 
+    def test_failure_stays_with_its_repair_when_dates_are_out_of_order(self):
+        fault_id = self.open_fault()
+        self.repair(fault_id, work="תיקון ראשון")  # 05.01.2026
+        self.fail_check(fault_id)
+        with connect(self.path) as conn:
+            record_repair(conn, fault_id, self.caretaker, "תיקון שני", repair_date=date(2026, 1, 1))
+        repairs = self.facts(fault_id)["repairs"]
+        self.assertEqual([(r["work_done"], r["failed"]) for r in repairs],
+                         [("תיקון שני", False), ("תיקון ראשון", True)])
+
     def test_repairs_of_other_acs_are_not_included(self):
         other = self.suspect("101-A")
         self.act(other, "confirm", self.caretaker)
