@@ -82,9 +82,9 @@
 /* ---------- בועת הצ'אט ---------- */
 
 .mizi-chat {
-  width: 380px;
+  width: 340px;
   max-width: calc(100vw - 40px);
-  max-height: min(600px, calc(100vh - 160px));
+  max-height: min(560px, calc(100vh - 160px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -143,7 +143,7 @@
 
 .mizi-messages {
   flex: 1;
-  min-height: 300px;
+  min-height: 290px;
   overflow-y: auto;
   padding: 12px;
   display: flex;
