@@ -20,11 +20,13 @@
 כבר התחיל: המזגנים שהקירור מראש הדליק נכבים.
 במצב "מעקב בלבד" רק נרשם ביומן "הייתי עושה..." (send_command מטפלת בזה).
 כלל שכבוי במסך הכללים לא פועל.
+מזגן שכובה מהלוח בתוך התוקף (BR-11, אישיו #40) לא נבחר: מדליקים מזגן אחר בחדר, אם יש.
 """
 
 from datetime import datetime, time, timedelta
 
 from api.settings import read_rule
+from board_command import rules_may_act
 from commands import send_command
 from remote_control import remote_change_in_lesson
 from weather import outside_temp_at, refresh_forecast
@@ -74,6 +76,11 @@ def _room_acs(conn, room_id):
     ).fetchall()
 
 
+def _may_turn_on(conn, acs, now):
+    """המזגנים הכבויים שהכללים יכולים להדליק: לא אלה שכובו מהלוח בתוך התוקף (BR-11)."""
+    return [ac["id"] for ac in acs if not ac["is_on"] and rules_may_act(conn, ac["id"], now)]
+
+
 def _setpoint(conn):
     return read_rule(conn, "BR-05")["params"]["cool_setpoint"]
 
@@ -113,7 +120,7 @@ def _precool(conn, room_id, now, lesson):
     reason = f"קירור מראש: בחוץ צפויות {outside:g}°, שיעור ב-{lesson['start_time']}"
     if needed > 1:
         reason += f" (יום חם מאוד: {needed} מזגנים)"
-    off = [ac["id"] for ac in acs if not ac["is_on"]]
+    off = _may_turn_on(conn, acs, now)
     return [_turn_on(conn, ac_id, code, reason) for ac_id in off[:max(missing, 0)]]
 
 
@@ -169,9 +176,12 @@ def _cool_in_lesson(conn, room_id, now, lesson):
     acs = _room_acs(conn, room_id)
     if not acs or any(ac["is_on"] for ac in acs) or _done_since(conn, room_id, (IN_LESSON_RULE,), start):
         return []
+    off = _may_turn_on(conn, acs, now)
+    if not off:
+        return []
     outside_text = f"בחוץ {outside:g}°" if outside is not None else "אין תחזית"
     reason = f"בחדר {reading['temperature']:g}°, מעל {above:g}° בזמן שיעור ({outside_text})"
-    return [_turn_on(conn, acs[0]["id"], IN_LESSON_RULE, reason)]
+    return [_turn_on(conn, off[0], IN_LESSON_RULE, reason)]
 
 
 # ---------- נקודת הכניסה ----------

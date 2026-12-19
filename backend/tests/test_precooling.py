@@ -13,6 +13,7 @@ import commands
 import weather
 from db.database import connect
 from db.seed import seed
+from commands import send_command
 from precooling import run_precooling
 from sensor_readings import save_message
 
@@ -80,6 +81,13 @@ class PrecoolingBase(unittest.TestCase):
 
     def log(self):
         return self.rows("SELECT ac_id, action, rule_code, would_do FROM decisions ORDER BY id")
+
+    def board_off(self, hhmm, ac_id):
+        """אב הבית מכבה מזגן מהלוח בשעה hhmm (BR-11: בתוקף 60 דקות)."""
+        with connect(self.path) as conn:
+            save_message(conn, {"room_id": ROOM, "timestamp": at(hhmm), "presence": False, "acs": []})
+            send_command(conn, ac_id, "off", "פקודה ידנית מהלוח", "dashboard")
+        self.sent.clear()
 
 
 class TestPrecooling(PrecoolingBase):
@@ -160,6 +168,24 @@ class TestPrecooling(PrecoolingBase):
         self.sql("UPDATE acs SET is_on = 0")
         self.assertEqual(self.run_at("07:45"), [("101-B", "on")])  # רק מזגן אחד תקין
 
+    def test_board_off_ac_is_not_precooled(self):
+        self.board_off("07:00", "101-A")  # בתוקף עד 08:00
+        self.outside(31)
+        self.assertEqual(self.run_at("07:45"), [("101-B", "on")])
+        self.assertNotIn("101-A", [p["ac_id"] for p in self.sent])
+
+    def test_no_other_ac_no_precooling(self):
+        self.sql("UPDATE acs SET status = 'faulty' WHERE id = '101-B'")
+        self.board_off("07:00", "101-A")
+        self.outside(28)
+        self.assertEqual(self.run_at("07:50"), [])
+        self.assertEqual(self.sent, [])
+
+    def test_board_off_expired_is_precooled(self):
+        self.board_off("06:45", "101-A")  # בתוקף עד 07:45
+        self.outside(28)
+        self.assertEqual(self.run_at("07:50"), [("101-A", "on")])
+
     def test_rule_turned_off(self):
         self.set_rule("BR-01", is_active=False)
         self.outside(31)
@@ -200,6 +226,11 @@ class TestInLesson(PrecoolingBase):
         self.assertEqual(self.run_at("08:10", room_temp=24.5), [("101-A", "on")])
         self.assertEqual(self.log()[0]["rule_code"], "BR-03")
         self.assertEqual(self.run_at("08:15", room_temp=25), [])
+
+    def test_br03_skips_board_off_ac(self):
+        self.board_off("07:30", "101-A")  # בתוקף עד 08:30
+        self.outside(24)
+        self.assertEqual(self.run_at("08:10", room_temp=26), [("101-B", "on")])
 
     def test_not_before_lesson_or_after(self):
         self.outside(24)

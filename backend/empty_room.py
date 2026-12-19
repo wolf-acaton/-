@@ -8,12 +8,16 @@
 
 השיעורים נקראים רק דרך current_lesson, מטבלת lessons (שאישיו #9 ממלאת).
 חיישן נוכחות שלא שלח נתון: לא עושים כלום (אישיו #30).
+
+פקודה מהלוח בתוקף (BR-11, אישיו #40): לא נוגעים במזגן הזה. כשכל המזגנים שאפשר לכבות בחדר
+בשליטת הלוח, גם לא שולחים התראה. כשהתוקף נגמר, סופרים את הזמן שהחדר ריק מסוף התוקף.
 """
 
 from datetime import datetime, timedelta
 
 from alerts import CARETAKER, EMPTY_ROOM, GRADE_SECRETARY, create_alert, same_event_ids, set_outcome
 from api.settings import read_rule
+from board_command import board_command_ended, rules_may_act
 from commands import send_command
 from decision_log import last_on_off
 from room_state import room_state
@@ -90,6 +94,11 @@ def _turned_off_for_empty_room(conn, ac_id, since):
             and not last["would_do"] and last["timestamp"] >= _iso(since))
 
 
+def _board_only(acs, free):
+    """יש בחדר מזגן בשליטת הלוח (BR-11), ואין מזגן דולק אחר ש-BR-06 יכול לכבות."""
+    return len(free) < len(acs) and not any(ac["running"] for ac in free)
+
+
 def run_empty_room(conn, room_id, timestamp):
     """מריצים אחרי כל קריאה מחדר. מחזירה רשימה של מה שנעשה (לבדיקות ולהדגמה)."""
     rule = read_rule(conn, RULE)
@@ -116,7 +125,14 @@ def run_empty_room(conn, room_id, timestamp):
     since = empty_since(conn, room_id, now)
     if since is None:
         return []
+    acs = room_state(conn, room, now)["acs"]
+    free = [ac for ac in acs if rules_may_act(conn, ac["id"], now)]
+    if _board_only(acs, free):
+        return []
     since = max(since, grace_end)
+    board_end = board_command_ended(conn, [ac["id"] for ac in free if ac["running"]], now)
+    if board_end is not None:
+        since = max(since, board_end)  # הכלל מתחיל לספור מסוף התוקף של הפקודה מהלוח
     empty_min = (now - since).total_seconds() / 60
 
     done = []
@@ -136,7 +152,7 @@ def run_empty_room(conn, room_id, timestamp):
         return done
 
     turned_off = []
-    for ac in room_state(conn, room, now)["acs"]:
+    for ac in free:
         if not ac["running"] or _turned_off_for_empty_room(conn, ac["id"], since):
             continue
         send_command(conn, ac["id"], "off", f"החדר ריק {int(empty_min)} דקות בזמן שיעור",

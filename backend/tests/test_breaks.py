@@ -188,6 +188,18 @@ class TestBreaks(BreaksTestBase):
         self.assertEqual(self.walk("09:35", "09:55", False), [])
         self.assertEqual(self.walk("10:00", "10:00", False), [("10:00", "off", f"{ROOM}-A")])
 
+    def test_panel_command_without_br11_does_not_protect(self):
+        """BR-11 כבוי במסך הכללים: לפקודה מהלוח אין תוקף."""
+        self.sql("UPDATE rules SET is_active = 0 WHERE code = 'BR-11'")
+        self.decide("09:00", "on", source="dashboard")
+        self.assertEqual(self.walk("09:35", "09:35", False), [("09:35", "off", f"{ROOM}-A")])
+
+    def test_panel_validity_follows_the_rules_screen(self):
+        self.sql("UPDATE rules SET params = '{\"valid_min\": 45}' WHERE code = 'BR-11'")
+        self.decide("09:00", "on", source="dashboard")
+        self.assertEqual(self.walk("09:35", "09:40", False), [])
+        self.assertEqual(self.walk("09:45", "09:45", False), [("09:45", "off", f"{ROOM}-A")])
+
     def test_ac_already_off_gets_no_command(self):
         self.decide("09:00", "off", source="remote")
         self.assertEqual(self.walk("09:35", "10:10", False), [])

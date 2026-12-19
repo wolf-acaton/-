@@ -34,6 +34,7 @@ class TestEmptyRoom(unittest.TestCase):
         from main import app
         self.client = TestClient(app)
         self.a_on = True
+        self.b_on = False
 
     def tearDown(self):
         commands.transmit = self.old_transmit
@@ -47,11 +48,14 @@ class TestEmptyRoom(unittest.TestCase):
         if a_on is not None:
             self.a_on = a_on
         amps = ON_AMPS if self.a_on else OFF_AMPS
+        ac_b = {"ac_id": f"{ROOM}-B", "temp_near_ac": 23.0}
+        if self.b_on:
+            ac_b.update(temp_near_ac=16.0, current_amps=ON_AMPS)
         res = self.client.post("/api/sensors/readings", json={
             "room_id": ROOM, "timestamp": f"{DAY}T{hhmm}:00", "presence": presence, "room_temp": 23.0,
             "acs": [
                 {"ac_id": f"{ROOM}-A", "temp_near_ac": 16.0 if self.a_on else 23.0, "current_amps": amps},
-                {"ac_id": f"{ROOM}-B", "temp_near_ac": 23.0},
+                ac_b,
             ],
         })
         self.assertEqual(res.status_code, 200, res.text)
@@ -163,6 +167,82 @@ class TestEmptyRoom(unittest.TestCase):
         self.walk("11:45", "11:55", True)
         results = self.walk("12:00", "12:20", False)
         self.assertTrue(all(r == [] for r in results.values()), results)
+
+    # פקודה מהלוח בתוקף (BR-11, אישיו #40)
+
+    def board(self, ac_id, action):
+        res = self.client.post(f"/api/acs/{ac_id}/command", json={"action": action},
+                               headers=self.login("caretaker"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.sent.clear()
+
+    def test_board_on_is_not_touched_until_it_expires(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE lessons SET end_time = '14:00' WHERE room_id = ?", (ROOM,))
+        self.walk("11:45", "11:55", True)
+        self.reading("12:00", False)
+        self.board(f"{ROOM}-A", "on")  # 12:00: בתוקף עד 13:00
+        results = self.walk("12:05", "12:55", False)
+        self.assertTrue(all(r == [] for r in results.values()), results)
+        self.assertEqual(self.alerts(), [])
+        # התוקף נגמר: BR-06 סופר מ-13:00, לא מ-12:00
+        self.assertEqual(self.reading("13:00", False), [])
+        self.assertEqual(self.reading("13:05", False), [["alert", ROOM]])
+        self.assertEqual(self.reading("13:10", False), [])
+        self.assertEqual(self.reading("13:15", False), [["off", f"{ROOM}-A"]])
+        self.assertEqual(self.sent, [(f"{ROOM}-A", "off")])
+
+    def test_only_the_other_ac_is_handled(self):
+        self.b_on = True
+        self.walk("11:45", "11:55", True)
+        self.reading("12:00", False)
+        self.board(f"{ROOM}-A", "on")
+        self.assertEqual(self.reading("12:05", False), [["alert", ROOM]])
+        self.assertEqual(self.reading("12:10", False), [])
+        self.assertEqual(self.reading("12:15", False), [["off", f"{ROOM}-B"]])
+        self.assertEqual(self.sent, [(f"{ROOM}-B", "off")])
+
+    def test_board_command_after_the_alert_stops_the_turn_off(self):
+        self.walk("11:45", "11:55", True)
+        self.walk("12:00", "12:05", False)
+        self.assertEqual(len({a["timestamp"] for a in self.alerts()}), 1)
+        self.board(f"{ROOM}-A", "on")  # 12:05: אב הבית רוצה שיישאר דולק
+        results = self.walk("12:10", "12:55", False)
+        self.assertTrue(all(r == [] for r in results.values()), results)
+        self.assertEqual(self.sent, [])
+
+    def test_board_off_is_not_turned_back_on(self):
+        self.walk("11:45", "11:55", True)
+        self.walk("12:00", "12:15", False)
+        self.reading("12:20", False, a_on=False)
+        self.board(f"{ROOM}-A", "off")  # 12:20: אב הבית מחליט שנשאר כבוי
+        self.assertEqual(self.reading("12:25", True), [])
+        self.assertEqual(self.sent, [])
+
+    def test_board_off_that_expires_does_not_restart_the_count(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE lessons SET end_time = '14:00' WHERE room_id = ?", (ROOM,))
+        self.b_on = True
+        self.walk("11:45", "11:55", True)
+        self.reading("12:00", False)
+        self.board(f"{ROOM}-A", "off")  # 12:00: בתוקף עד 13:00
+        self.reading("12:05", False, a_on=False)
+        self.walk("12:10", "12:15", False)
+        self.assertEqual(self.sent, [(f"{ROOM}-B", "off")])
+        self.b_on = False
+        results = self.walk("12:20", "13:20", False)
+        self.assertTrue(all(r == [] for r in results.values()), results)  # אין מה לכבות: אין התראה חדשה
+        self.assertEqual(len({a["timestamp"] for a in self.alerts()}), 1)
+
+    def test_board_command_without_br11_does_not_protect(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-11'")
+        self.walk("11:45", "11:55", True)
+        self.reading("12:00", False)
+        self.board(f"{ROOM}-A", "on")
+        self.assertEqual(self.reading("12:05", False), [["alert", ROOM]])
+        self.walk("12:10", "12:15", False)
+        self.assertEqual(self.sent, [(f"{ROOM}-A", "off")])
 
     def login(self, username):
         res = self.client.post("/api/login", json={"username": username, "password": "1234"})

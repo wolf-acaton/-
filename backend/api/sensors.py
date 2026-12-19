@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from auth.current_user import get_current_user
 from auth.permissions import visible_rooms_sql
+from board_command import recheck_expired
 from breaks import run_breaks
 from cleaning import check_cleaning
 from commands import process_reading
@@ -71,6 +72,7 @@ def receive_readings(message: RoomMessage):
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
             presence_alerts = run_presence_sensor(conn, message.room_id, message.timestamp)  # #30
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
+            board = recheck_expired(conn, message.room_id, message.timestamp)
             backup = backup_settings(conn, message.room_id, message.timestamp)  # אחרון, כדי לשלוח את המצב אחרי כל הכללים
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -80,7 +82,7 @@ def receive_readings(message: RoomMessage):
             "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
             "precooling": precooling, "one_ac": one_ac, "sensor_faults": sensor_faults,
             "fault_suspects": suspected, "cleaning_alerts": cleaning, "repair_checks": repairs,
-            "presence_sensor": presence_alerts,
+            "presence_sensor": presence_alerts, "board_command_expired": board,
             "offline_actions": offline, "backup": backup}
 
 
