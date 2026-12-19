@@ -1,20 +1,22 @@
-"""כרטיס מזגן וייבוא מ-Excel (אישיו #34, FR-22). בשביל מסך כרטיס המזגן (#35).
+"""כרטיס מזגן וייבוא מ-Excel (אישיו #34, FR-22), ועריכה והוספה (אישיו #35).
 
-אב הבית וההנהלה רואים הכול, מזכירה רואה רק את המזגנים של השנתון שלה. רק אב הבית מייבא.
+אב הבית וההנהלה רואים הכול, מזכירה רואה רק את המזגנים של השנתון שלה.
+רק אב הבית מייבא, עורך ומוסיף.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from starlette.datastructures import UploadFile
 
+from ac_cards import CardError, create_ac, update_ac
 from ac_import import ImportFailed, import_acs
 from auth.current_user import get_current_user
 from auth.permissions import CARETAKER, can_see_room
 from db.database import connect
 from decision_log import get_work_hours
-from faults import get_history, list_faults
+from faults import STATUS_LABELS, get_history, list_faults
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 # כדי שב-/docs יופיע כפתור לבחירת קובץ
@@ -72,7 +74,40 @@ def _faults(conn, ac_id):
     """כל התקלות של המזגן עם הסטטוסים שלהן, מהחדש לישן."""
     faults = list_faults(conn, ac_id=ac_id, include_closed=True, limit=1000)
     faults.sort(key=lambda f: (f["opened_at"], f["id"]), reverse=True)
-    return [{**f, "history": get_history(conn, f["id"])[::-1]} for f in faults]
+    def with_labels(history):
+        return [{**h, "to_label": STATUS_LABELS.get(h["to_status"], h["to_status"])} for h in history]
+
+    return [{**f, "history": with_labels(get_history(conn, f["id"])[::-1])} for f in faults]
+
+
+def _only_caretaker(user):
+    if user["role"] != CARETAKER:
+        raise HTTPException(status_code=403, detail="רק אב הבית יכול לערוך כרטיסי מזגנים")
+
+
+@router.post("", status_code=201)
+def add_ac(data: dict = Body(...), user=Depends(get_current_user)):
+    """מזגן חדש. room_id חובה. בלי tag, נבחר התג הפנוי הבא בחדר. מחזירה את הכרטיס."""
+    _only_caretaker(user)
+    try:
+        with connect() as conn:
+            tag = create_ac(conn, data)
+    except CardError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    return ac_card(tag, user)
+
+
+@router.put("/{tag}")
+def edit_ac(tag: str, data: dict = Body(...), user=Depends(get_current_user)):
+    """עריכת הכרטיס. נשלחים רק השדות שמשתנים. מחזירה את הכרטיס המעודכן."""
+    _only_caretaker(user)
+    try:
+        with connect() as conn:
+            tag = update_ac(conn, tag, data)
+    except CardError as e:
+        status = 404 if str(e) == "המזגן לא נמצא" else 400
+        raise HTTPException(status_code=status, detail=str(e)) from None
+    return ac_card(tag, user)
 
 
 @router.get("/{tag}")
@@ -99,6 +134,7 @@ def ac_card(tag: str, user=Depends(get_current_user)):
             (ac["id"],),
         ).fetchall()
         return {
+            "can_edit": user["role"] == CARETAKER,
             **{key: ac[key] for key in ("id", "tag", "room_id", "floor", "position_in_room", "manufacturer",
                                         "model", "year", "power_kw", "control_method", "status", "added_at")},
             **{key: bool(ac[key]) for key in ("is_new", "is_main", "can_remote_power", "has_current_sensor")},
