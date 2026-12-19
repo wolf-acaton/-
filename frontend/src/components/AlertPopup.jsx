@@ -81,6 +81,9 @@ export default function AlertPopup() {
             <div className="popup-buttons">
               <button disabled={busy} onClick={() => choose("keep_on")}>להשאיר פועל</button>
               <button disabled={busy} onClick={() => choose("turn_off")}>לכבות עכשיו</button>
+              <button disabled={busy} onClick={() => closePopup(alert.id)}>
+                סגור בלי לבחור
+              </button>
             </div>
           </>
         ) : (

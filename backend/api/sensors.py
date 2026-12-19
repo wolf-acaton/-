@@ -8,7 +8,7 @@ from auth.permissions import visible_rooms_sql
 from board_command import recheck_expired
 from breaks import run_breaks
 from cleaning import check_cleaning
-from commands import process_reading
+from commands import deferred_send, process_reading
 from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
 from fault_detection import run_fault_detection
@@ -54,7 +54,8 @@ def receive_readings(message: RoomMessage):
     with connect() as conn:
         refresh_forecast(conn)
     try:
-        with connect() as conn:
+        # הפקודות ללוחות נשלחות רק אחרי שהמסד נשמר ושוחרר (deferred_send)
+        with deferred_send(), connect() as conn:
             saved = save_message(conn, message.model_dump())
             timetable = run_timetable_sync(conn, message.timestamp)  # לפני ההחלטות, כדי שיראו את המערכת העדכנית
             # לפני process_reading: כיבוי של הרכיב לא ייראה כמו שינוי בשלט
