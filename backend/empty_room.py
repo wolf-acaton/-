@@ -171,6 +171,8 @@ def _turn_back_on(conn, room, lesson):
     done = []
     lesson_start = _lesson_start(lesson)
     for ac in room_state(conn, room)["acs"]:
+        if ac["status"] == "faulty":
+            continue  # מזגן תקול לא מופעל עד התיקון (אישיו #33)
         if _turned_off_for_empty_room(conn, ac["id"], lesson_start):
             send_command(conn, ac["id"], "on", "הבנות חזרו לחדר והשיעור עוד נמשך",
                          "auto", rule_code=RETURN_RULE)

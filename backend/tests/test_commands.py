@@ -109,7 +109,9 @@ class TestCommands(unittest.TestCase):
                                   {"type": "fault_suspect", "ac_id": "101-A", "recipient_role": "secretary"}])
         faults = self.rows("SELECT ac_id, source, status FROM faults")
         self.assertEqual(faults, [{"ac_id": "101-A", "source": "auto", "status": "suspect"}])
-        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(len([p for p in self.sent if p["ac_id"] == "101-A"]), 2)
+        # ברגע החשד המזגן השני בחדר מופעל (#33)
+        self.assertEqual([(p["ac_id"], p["action"]) for p in self.sent if p["ac_id"] != "101-A"], [("101-B", "on")])
         ac = self.rows("SELECT is_on FROM acs WHERE id = '101-A'")[0]
         self.assertEqual(ac["is_on"], 0)
 

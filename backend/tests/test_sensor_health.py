@@ -137,8 +137,9 @@ class TestSensorHealth(unittest.TestCase):
         for t in self.times("10:00", "10:30"):
             self.send(t, a_temp=25.0, a_amps=9.5)
         self.assertEqual([f for f in self.faults() if f["kind"] == "sensor"], [])
-        # זה חשד לתקלת מזגן (#32): המדחס עובד 30 דקות והאוויר לא קר
-        self.assertEqual([f for f in self.faults() if f["kind"] == "ac"],
+        # זה חשד לתקלת מזגן (#32): המדחס עובד 30 דקות והאוויר לא קר.
+        # (ברגע החשד 101-B מופעל (#33), ובטסט הזה הוא לא מקרר, אז בודקים רק את 101-A)
+        self.assertEqual([f for f in self.faults() if f["kind"] == "ac" and f["ac_id"] == "101-A"],
                          [{"kind": "ac", "room_id": "101", "sensor": None, "ac_id": "101-A", "status": "suspect"}])
 
     def test_rule_turned_off(self):

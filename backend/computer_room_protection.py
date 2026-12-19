@@ -19,6 +19,7 @@ from api.settings import read_rule
 from board_command import rules_may_act
 from commands import send_command
 from room_state import main_working_ac, room_state
+from second_ac import suspected_ac_ids
 
 RULE = "BR-10"
 
@@ -59,12 +60,12 @@ def _send(conn, ac_id, action, reason):
     return (ac_id, action)
 
 
-def _turn_on_if_hot(conn, state, free, on_at):
+def _turn_on_if_hot(conn, room_id, state, free, on_at):
     """free: המזגנים שהכלל יכול לגעת בהם. מזגן דולק כלשהו בחדר (גם מהלוח) מספיק."""
     temp = state["temperature"]
     if temp is None or temp < on_at or any(ac["running"] for ac in state["acs"]):
         return []
-    ac = main_working_ac(free)
+    ac = main_working_ac(free, suspected_ac_ids(conn, room_id))
     if ac is None:
         return []
     return [_send(conn, ac["id"], "on", f"הגנה על חדר מחשבים: החדר ריק וחם ({temp:g}°)")]
@@ -100,4 +101,4 @@ def run_computer_room_protection(conn, room_id, timestamp):
         return [_send(conn, ac["id"], "off", reason) for ac in ours] if reason else []
     if not active:
         return []
-    return _turn_on_if_hot(conn, state, free, params["on_at"])
+    return _turn_on_if_hot(conn, room_id, state, free, params["on_at"])

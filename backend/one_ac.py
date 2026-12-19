@@ -19,6 +19,7 @@ from commands import send_command
 from decision_log import last_on_off
 from empty_room import current_lesson
 from room_state import main_working_ac, room_state
+from second_ac import suspected_ac_ids
 
 RULE = "BR-09"
 
@@ -51,7 +52,7 @@ def run_one_ac(conn, room_id, timestamp):
     temp, limit = state["temperature"], two_acs_limit(rule["params"], room)
     if temp is None or temp >= limit:
         return []
-    keep = main_working_ac(state["acs"])
+    keep = main_working_ac(state["acs"], suspected_ac_ids(conn, room_id))
     if keep is None or not keep["running"]:
         return []
 
