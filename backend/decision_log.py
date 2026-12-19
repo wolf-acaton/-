@@ -112,6 +112,17 @@ def record_decision(conn, ac_id, action, reason, source, rule_code=None, user_id
     return cur.lastrowid
 
 
+def last_on_off(conn, ac_id):
+    """הפעולה האחרונה של הדלקה או כיבוי על המזגן ביומן (שורה מ-decisions), או None.
+
+    גם "הייתי עושה..." (would_do) נספרת.
+    """
+    return conn.execute(
+        "SELECT * FROM decisions WHERE ac_id = ? AND action IN ('on', 'off') ORDER BY id DESC LIMIT 1",
+        (ac_id,),
+    ).fetchone()
+
+
 def update_work_hours(conn, now=None):
     """מוסיפה שעות למזגנים שדולקים עכשיו, עד הרגע הזה.
 
