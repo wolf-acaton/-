@@ -16,6 +16,7 @@ from datetime import datetime
 
 from api.settings import read_rule
 from commands import send_command
+from decision_log import last_on_off
 from empty_room import current_lesson
 from room_state import main_working_ac, room_state
 
@@ -32,11 +33,7 @@ def turned_on_by_system(conn, ac_id):
 
     גם "הייתי עושה..." נספרת כפעולה, ולכן אחרי כיבוי של הכלל (אפילו רק ברישום) לא שולחים שוב.
     """
-    last = conn.execute(
-        "SELECT action, source FROM decisions WHERE ac_id = ? AND action IN ('on', 'off') "
-        "ORDER BY id DESC LIMIT 1",
-        (ac_id,),
-    ).fetchone()
+    last = last_on_off(conn, ac_id)
     return last is not None and last["action"] == "on" and last["source"] == "auto"
 
 

@@ -285,7 +285,8 @@ class TestWhenTheRuleActs(OneAcBase):
 class TestSensorsApi(OneAcBase):
     def test_runs_after_a_sensor_reading(self):
         self.system_turns_on("101-A", "101-B")
-        res = TestClient(__import__("main").app).post("/api/sensors/readings", json={
+        from main import app
+        res = TestClient(app).post("/api/sensors/readings", json={
             "room_id": CLASSROOM, "timestamp": at("08:20"), "presence": True, "room_temp": 24.0,
             "acs": [{"ac_id": f"{CLASSROOM}-{letter}", "temp_near_ac": 18.0, "current_amps": ON_AMPS}
                     for letter in "AB"],
