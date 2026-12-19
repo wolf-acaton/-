@@ -135,7 +135,7 @@ class TestLeaveAndBack(unittest.TestCase):
     """כל הבנות יוצאות באמצע שיעור וחוזרות (לדמו, #49)."""
 
     def sim_in_lesson(self):
-        sim = Simulation(datetime(2026, 6, 15, 8, 5), seed=1,
+        sim = Simulation(datetime(2026, 6, 15, 8, 5), seed=1, data="demo",
                          schedule={"101": [(8 * 60, 8 * 60 + 45, "lesson")]})
         sim.step()
         return sim

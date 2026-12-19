@@ -21,7 +21,7 @@ DAY = "2026-07-15"
 class DemoScheduleTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date=DAY)
+        self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date=DAY)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -50,10 +50,23 @@ class DemoScheduleTest(unittest.TestCase):
     def test_file_loads_in_the_simulator(self):
         out = Path(self.tmp) / "demo_schedule.json"
         count = write_schedule(out, DAY, db=self.path)
-        loaded = load_schedule_file(out, build_rooms())
+        loaded = load_schedule_file(out, build_rooms("demo"))
         self.assertEqual(sum(len(b) for b in loaded.values()), count)
         self.assertEqual(loaded["101"][0], (8 * 60, 8 * 60 + 45, "lesson"))
         self.assertIsInstance(json.loads(out.read_text(encoding="utf-8")), dict)
+
+
+class RealBuildingScheduleTest(unittest.TestCase):
+    """גם על המבנה האמיתי (python -m db.seed): כל חדר של השרת מוכר לסימולטור."""
+
+    def test_real_rooms_load_in_the_simulator(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path, _ = seed(Path(tmp) / "test.db", lessons_date=DAY)
+        out = Path(tmp) / "demo_schedule.json"
+        count = write_schedule(out, DAY, db=path)
+        loaded = load_schedule_file(out, build_rooms())
+        self.assertEqual(sum(len(b) for b in loaded.values()), count)
 
 
 if __name__ == "__main__":
