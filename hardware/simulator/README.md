@@ -66,6 +66,7 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 | `remote 101-A on` / `off` / `22` | מישהי בכיתה לוחצת על השלט |
 | `cmd 101-A on` / `off` / `22` | פקודה כאילו מהשרת (IR) |
 | `cmd 101-A off relay` | פתיחת הקונטקטור (רק במזגנים עם ממסר) |
+| `leave 102` / `back 102` | כל הבנות יוצאות מהחדר באמצע שיעור / חוזרות (לדמו של חדר ריק, #49) |
 | `backup 101` | מה הרכיב בחדר יודע ועושה בלי שרת (אישיו #16) |
 | `speed 120`, `pause`, `resume`, `quit` | שליטה בהרצה |
 
