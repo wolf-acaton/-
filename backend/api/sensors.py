@@ -16,6 +16,7 @@ from night_shutdown import run_night_shutdown
 from precooling import run_precooling
 from sensor_health import run_sensor_health
 from sensor_readings import ReadingError, controllers_status, save_message
+from weather import refresh_forecast
 from timetable import run_timetable_sync
 
 router = APIRouter(prefix="/api/sensors", tags=["sensors"])
@@ -39,6 +40,10 @@ class RoomMessage(BaseModel):
 
 @router.post("/readings")
 def receive_readings(message: RoomMessage):
+    # משיכת התחזית (פעם בשעה, עד כמה שניות ברשת) לפני שהמסד ננעל לכתיבה,
+    # כדי שקריאות של חדרים אחרים לא ייכשלו בינתיים ב-"database is locked".
+    with connect() as conn:
+        refresh_forecast(conn)
     try:
         with connect() as conn:
             saved = save_message(conn, message.model_dump())
