@@ -142,8 +142,9 @@
 /* ---------- ההודעות ---------- */
 
 .mizi-messages {
-  flex: 1;
-  min-height: 290px;
+  flex: 1 1 auto;
+  height: 290px; /* כמו בהדמיה של העיצוב (#108). במסך נמוך מתכווץ לפי max-height של החלון */
+  min-height: 120px;
   overflow-y: auto;
   padding: 12px;
   display: flex;
