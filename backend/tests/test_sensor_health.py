@@ -136,7 +136,10 @@ class TestSensorHealth(unittest.TestCase):
     def test_current_says_on_without_cold_air_is_not_a_sensor_fault(self):
         for t in self.times("10:00", "10:30"):
             self.send(t, a_temp=25.0, a_amps=9.5)
-        self.assertEqual(self.faults(), [])
+        self.assertEqual([f for f in self.faults() if f["kind"] == "sensor"], [])
+        # זה חשד לתקלת מזגן (#32): המדחס עובד 30 דקות והאוויר לא קר
+        self.assertEqual([f for f in self.faults() if f["kind"] == "ac"],
+                         [{"kind": "ac", "room_id": "101", "sensor": None, "ac_id": "101-A", "status": "suspect"}])
 
     def test_rule_turned_off(self):
         with connect(self.path) as conn:

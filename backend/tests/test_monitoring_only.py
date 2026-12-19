@@ -33,6 +33,10 @@ class TestMonitoringOnly(unittest.TestCase):
         self.sent = []
         self.old_transmit = commands.transmit
         commands.transmit = lambda payload, url: self.sent.append(payload) or True
+        # הכלל של #20 (BR-03) מדליק מזגן בשיעור כשבחדר מעל 24°, וקריאת הפתיחה כאן היא 27° בזמן שיעור.
+        # הבדיקות כאן סופרות פקודות, אז מכבים אותו כדי שלא תצא פקודה נוספת שאינה חלק מהבדיקה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-03'")
         from main import app
         self.client = TestClient(app)
         self.headers = {}
