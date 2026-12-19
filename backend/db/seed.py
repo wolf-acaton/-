@@ -102,7 +102,7 @@ RULES = [
     ("BR-18b", "סימן חיים של חיישן", "B",
      {"send_every_min": 5, "sensor_fault_after_min": 15}, 1, None),
     ("BR-19b", "בדיקה אחרי תיקון", "B",
-     {"check_on_next_run": True}, 1, None),
+     {"check_on_next_run": True, "check_min": 15}, 1, None),
     ("BR-20b", "תזכורות על תקלות פתוחות", "B",
      {"suspect_hours": 24, "open_days": 3}, 1, None),
 ]

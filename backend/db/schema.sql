@@ -180,7 +180,8 @@ CREATE TABLE repairs (
     work_done   TEXT NOT NULL,
     cost        REAL,
     technician  TEXT,
-    date        TEXT NOT NULL
+    date        TEXT NOT NULL,
+    check_from  TEXT                               -- הבדיקה אחרי התיקון (#45) מסתכלת על קריאות מאחרי הזמן הזה (שעון הקריאות)
 );
 
 -- ניקוי
