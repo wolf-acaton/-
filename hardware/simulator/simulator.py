@@ -293,13 +293,16 @@ def main(argv=None):
     p.add_argument("--at", action="append", metavar='"HH:MM command"',
                    help='run a command at a simulated time, e.g. --at "09:30 fault cooling 101-A"')
     p.add_argument("--quiet", action="store_true", help="hide remote events, show only important ones")
+    p.add_argument("--planned-hardware", action="store_true",
+                   help="real rooms with the planned contactors and current meters "
+                        "(with: python -m db.seed --planned-hardware)")
     p.add_argument("--no-console", action="store_true", help="do not read commands from the keyboard")
     args = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    data = "demo" if args.demo else "real"
+    data = "demo" if args.demo else "real_planned" if args.planned_hardware else "real"
     schedule = None
     if args.schedule:
         from rooms import build_rooms
@@ -328,7 +331,7 @@ def main(argv=None):
         except OSError as e:
             print(f"[!] Cannot open port {args.port} ({e}). Commands over HTTP are off.")
 
-    print("Aklima room simulator - 38 rooms, 76 ACs")
+    print(f"Aklima room simulator - {len(sim.rooms)} rooms, {len(sim.acs)} ACs ({data})")
     print(f"  simulated day {args.start} -> {args.end}, speed {args.speed:g} min/sec")
     print(f"  readings -> {'(not sent)' if args.no_send else args.server}")
     if http:

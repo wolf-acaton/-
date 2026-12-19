@@ -9,7 +9,7 @@ from pathlib import Path
 
 from db.database import connect
 from db.seed import seed
-from demo_schedule import export_schedule, write_schedule
+from demo_schedule import ensure_full_day, export_schedule, write_schedule
 
 SIMULATOR = Path(__file__).resolve().parents[2] / "hardware" / "simulator"
 sys.path.insert(0, str(SIMULATOR))
@@ -54,6 +54,29 @@ class DemoScheduleTest(unittest.TestCase):
         self.assertEqual(sum(len(b) for b in loaded.values()), count)
         self.assertEqual(loaded["101"][0], (8 * 60, 8 * 60 + 45, "lesson"))
         self.assertIsInstance(json.loads(out.read_text(encoding="utf-8")), dict)
+
+    def test_full_day_fills_every_period(self):
+        with connect(self.path) as conn:
+            conn.execute("DELETE FROM lessons WHERE room_id = '101'")
+            ensure_full_day(conn, DAY, ["101", "401"])
+            schedule = export_schedule(conn, DAY)
+        # קומה 1 (ד׳) עד 13:30: שישה שיעורים. חדר מחשבים בלי שנתון: עד 15:00
+        self.assertEqual(schedule["101"][0], ["08:00", "08:45"])
+        self.assertEqual(schedule["101"][-1], ["12:30", "13:15"])
+        self.assertEqual(len(schedule["101"]), 6)
+        self.assertEqual(schedule["401"][-1][1] <= "15:00", True)
+        self.assertGreater(len(schedule["401"]), 6)
+
+    def test_full_day_replaces_old_lessons(self):
+        with connect(self.path) as conn:
+            ensure_full_day(conn, DAY, ["101"])
+            ensure_full_day(conn, DAY, ["101"])
+            schedule = export_schedule(conn, DAY)
+        self.assertEqual(len(schedule["101"]), 6)
+
+    def test_full_day_unknown_room(self):
+        with connect(self.path) as conn, self.assertRaises(ValueError):
+            ensure_full_day(conn, DAY, ["999"])
 
 
 class RealBuildingScheduleTest(unittest.TestCase):

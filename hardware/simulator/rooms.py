@@ -51,11 +51,15 @@ def _real_data():
     return module
 
 
-def build_real_rooms():
+def build_real_rooms(planned=False):
+    """planned=True: with the planned contactors and current meters (#11), like the server's
+    python -m db.seed --planned-hardware (the same rule: backend/db/real_data.planned_relays)."""
     data = _real_data()
     acs = data.load_acs()
+    real_rooms = data.load_rooms(acs)
+    relays = data.planned_relays(acs, real_rooms) if planned else set()
     rooms = []
-    for room in data.load_rooms(acs):
+    for room in real_rooms:
         if room["is_computer"]:
             kind = "computer"
         elif room["not_classroom"]:
@@ -67,7 +71,7 @@ def build_real_rooms():
             if ac["room_id"] != room["id"]:
                 continue
             role = {1: "main", 0: "secondary"}.get(ac["is_main"], "unknown")
-            relay = ac["control_method"] == "ir_relay"
+            relay = ac["control_method"] == "ir_relay" or ac["id"] in relays
             room_acs.append({
                 "id": ac["id"],
                 "role": role,
@@ -85,11 +89,12 @@ def build_real_rooms():
 
 
 def build_rooms(data="real"):
-    """Return the list of rooms with their ACs. data: "real" (the survey) or "demo" (38 rooms)."""
-    if data == "real":
-        return build_real_rooms()
+    """Return the list of rooms with their ACs.
+    data: "real" (the survey), "real_planned" (the survey + the planned contactors) or "demo" (38 rooms)."""
+    if data in ("real", "real_planned"):
+        return build_real_rooms(planned=data == "real_planned")
     if data != "demo":
-        raise ValueError(f"unknown data: {data} (real / demo)")
+        raise ValueError(f"unknown data: {data} (real / real_planned / demo)")
     rooms = []
     for floor, info in FLOORS.items():
         for n in range(1, info["rooms"] + 1):
