@@ -75,6 +75,15 @@ class TestEdit(CardTestCase):
             res = self.client.put("/api/acs/AC-101-1", headers=h, json=body)
             self.assertEqual(res.status_code, 400, body)
 
+    def test_year_not_a_real_number(self):
+        """NaN ו-Infinity עוברים ב-JSON של Python. צריך 400, לא שגיאת שרת."""
+        h = {**self.headers("caretaker"), "Content-Type": "application/json"}
+        for body in ('{"year": NaN}', '{"year": Infinity}'):
+            res = self.client.put("/api/acs/AC-101-1", headers=h, content=body)
+            self.assertEqual(res.status_code, 400, body)
+        res = self.client.post("/api/acs", headers=h, content='{"room_id": "101", "year": NaN}')
+        self.assertEqual(res.status_code, 400)
+
     def test_unknown_ac(self):
         res = self.client.put("/api/acs/AC-999-1", headers=self.headers("caretaker"), json={"model": "X"})
         self.assertEqual(res.status_code, 404)

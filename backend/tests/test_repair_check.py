@@ -118,6 +118,17 @@ class TestAcRepair(RepairCheckBase):
         self.send_many("09:45", "10:00", a_temp=COLD_AIR)
         self.assertEqual(self.fault()["status"], "closed")
 
+    def test_repair_from_before_the_upgrade_is_checked_from_the_next_reading(self):
+        self.repair()
+        with connect(self.path) as conn:
+            conn.execute("UPDATE repairs SET check_from = NULL")
+        self.send("09:25", a_temp=WARM_AIR)
+        self.assertEqual(self.rows("SELECT check_from FROM repairs")[0]["check_from"], f"{DAY}T09:25:00")
+        self.send_many("09:30", "09:40", a_temp=WARM_AIR)
+        self.assertEqual(self.fault()["status"], "fixed_testing")  # 09:25 עד 09:40 לא נספר: מתחילים אחרי 09:25
+        self.send("09:45", a_temp=WARM_AIR)
+        self.assertEqual(self.fault()["status"], "open")
+
     def test_rule_off_does_not_check(self):
         with connect(self.path) as conn:
             conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-19b'")

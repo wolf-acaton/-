@@ -77,7 +77,7 @@ def _params(conn):
 def _waiting(conn):
     """התקלות שמחכות לבדיקה, עם הזמן שממנו בודקים (מהתיקון האחרון שלהן)."""
     return conn.execute(
-        "SELECT f.id, f.kind, f.ac_id, f.room_id, f.sensor, r.check_from "
+        "SELECT f.id, f.kind, f.ac_id, f.room_id, f.sensor, r.id AS repair_id, r.check_from "
         "FROM faults f JOIN repairs r ON r.id = (SELECT MAX(id) FROM repairs WHERE fault_id = f.id) "
         "WHERE f.status = 'fixed_testing' ORDER BY f.id"
     ).fetchall()
@@ -132,7 +132,7 @@ def _cooling_seen(run, heat):
 
 def _check_ac(conn, fault, now, params):
     """(PASSED / FAILED, הסבר) או None כשעוד אין תשובה."""
-    check_from = fault["check_from"] or ""
+    check_from = fault["check_from"]
     if _failed_on_command(conn, fault["ac_id"], check_from, now):
         return FAILED, "המזגן לא הגיב לפקודת הדלקה גם אחרי שליחה חוזרת"
     rows = _ac_readings(conn, fault["ac_id"], check_from, _iso(now))
@@ -193,16 +193,11 @@ def _current_still_contradicts(conn, ac_id, since, now):
 
 
 def _check_sensor(conn, fault, now, params):
-    check_from = fault["check_from"] or ""
+    check_from = fault["check_from"]
     values = _sensor_values(conn, fault, check_from, now)
     if values is None:
         return None
-    if values:
-        silent_since = values[-1]
-    elif check_from:
-        silent_since = _parse(check_from)
-    else:
-        return None
+    silent_since = values[-1] if values else _parse(check_from)
     silent = _minutes(silent_since, now)
     if silent >= params["silent_min"]:
         return FAILED, f"גם אחרי התיקון לא הגיע מהחיישן נתון {silent} דקות"
@@ -247,6 +242,10 @@ def run_repair_check(conn, room_id, timestamp):
     done = []
     for fault in _waiting(conn):
         if fault["room_id"] != room_id and fault["sensor"] != "controller":
+            continue
+        if fault["check_from"] is None:
+            # תיקון שנרשם לפני שהייתה העמודה (מסד שעודכן ב-db.upgrade): בודקים מהקריאה הזאת והלאה
+            conn.execute("UPDATE repairs SET check_from = ? WHERE id = ?", (_iso(now), fault["repair_id"]))
             continue
         check = _check_ac if fault["kind"] == "ac" else _check_sensor
         found = check(conn, fault, now, params)

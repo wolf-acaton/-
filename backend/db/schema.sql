@@ -193,6 +193,13 @@ CREATE TABLE cleanings (
     recorded_by            INTEGER REFERENCES users(id)
 );
 
+-- תזכורת ניקוי (אישיו #36, BR-15): מזגן שכבר קיבל התראה מאז הניקוי האחרון. "נוקה" מוחק את השורה.
+-- לא נשמר בטבלת alerts, כי שם התראות נמחקות אחרי 30 יום. backend/cleaning.py יוצר את הטבלה גם במסד ישן.
+CREATE TABLE IF NOT EXISTS cleaning_alerts (
+    ac_id       TEXT PRIMARY KEY REFERENCES acs(id),
+    alerted_at  TEXT NOT NULL
+);
+
 -- כלל ("המוח"). הערכים שמורים כ-JSON, ואב הבית יכול לשנות אותם ולהפעיל או לכבות כל כלל.
 -- בחלק א' ובחלק ב' יש מספרים כפולים (BR-18 עד BR-20), לכן יש סיומת: BR-18a (חלק א'), BR-18b (חלק ב').
 CREATE TABLE rules (
