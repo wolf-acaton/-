@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api.js";
-import { alertLabel, useAlerts } from "../alerts.jsx";
+import { UrgentBadge, alertLabel, useAlerts } from "../alerts.jsx";
 
 function formatTime(timestamp) {
   const [date, time] = timestamp.split("T");
@@ -10,9 +10,11 @@ function formatTime(timestamp) {
 
 function AlertRow({ alert, onRead, onRespond }) {
   return (
-    <tr className={alert.is_read ? "" : "unread"}>
+    <tr className={[alert.is_read ? "" : "unread", alert.is_urgent ? "urgent" : ""].join(" ").trim()}>
       <td dir="ltr">{formatTime(alert.timestamp)}</td>
-      <td>{alertLabel(alert.type)}</td>
+      <td>
+        <UrgentBadge alert={alert} /> {alertLabel(alert.type)}
+      </td>
       <td>{alert.room_id || ""}</td>
       <td>{alert.message}</td>
       <td>{alert.outcome || ""}</td>

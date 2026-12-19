@@ -115,3 +115,10 @@
 .ac-refresh {
   margin-top: 16px;
 }
+
+.ac-replace {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border: 2px solid #b45309;
+  border-radius: 6px;
+}

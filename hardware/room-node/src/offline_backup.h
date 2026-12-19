@@ -8,7 +8,7 @@
 // - While the server answers, the controller does NOTHING: the server decides.
 // - After BACKUP_OFFLINE_AFTER_SEC without an answer, the controller runs the rules itself,
 //   with the same logic as the server (backend/night_shutdown.py, computer_room_protection.py)
-//   and the simulator (hardware/simulator/offline_backup.py).
+//   and the simulator (hardware/simulator/room_backup.py).
 // - What it did is kept (also in flash) and sent in "offline_actions" with the next message
 //   that gets through. The server writes it to the journal with source "system".
 #pragma once

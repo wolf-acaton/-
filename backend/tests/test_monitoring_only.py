@@ -26,9 +26,17 @@ class TestMonitoringOnly(unittest.TestCase):
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
+        # הבדיקות כאן על שליחת פקודות, לא על הקירור מראש (#20): בנתוני הדמה יש שיעור בחדר 101
+        # ב-08:50–09:35, ובלי זה BR-03 מדליק מזגן בקריאה של 09:00 ומוסיף פקודה שהבדיקות לא מצפות לה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code IN ('BR-01', 'BR-02', 'BR-03')")
         self.sent = []
         self.old_transmit = commands.transmit
         commands.transmit = lambda payload, url: self.sent.append(payload) or True
+        # הכלל של #20 (BR-03) מדליק מזגן בשיעור כשבחדר מעל 24°, וקריאת הפתיחה כאן היא 27° בזמן שיעור.
+        # הבדיקות כאן סופרות פקודות, אז מכבים אותו כדי שלא תצא פקודה נוספת שאינה חלק מהבדיקה.
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-03'")
         from main import app
         self.client = TestClient(app)
         self.headers = {}

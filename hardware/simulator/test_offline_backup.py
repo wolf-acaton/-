@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta
 
 from model import Simulation
-from offline_backup import OFFLINE_AFTER_MIN, current_night
+from room_backup import OFFLINE_AFTER_MIN, current_night
 from simulator import run_command
 
 DAY = datetime(2026, 6, 15)

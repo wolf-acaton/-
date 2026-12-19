@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { alertLabel, playAlertSound, useAlerts } from "../alerts.jsx";
+import { Link } from "react-router-dom";
+import { UrgentBadge, alertLabel, playAlertSound, useAlerts } from "../alerts.jsx";
 
 function formatLeft(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -28,12 +29,13 @@ function Countdown({ alert }) {
 
 export default function AlertPopup() {
   const { popups, closePopup, respond } = useAlerts();
-  const alert = popups[0];
+  // התראה דחופה (#46) מוצגת לפני כל השאר
+  const alert = popups.find((a) => a.is_urgent) ?? popups[0];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (alert) playAlertSound();
+    if (alert) playAlertSound(alert.is_urgent);
     setError("");
   }, [alert?.id]);
 
@@ -53,9 +55,25 @@ export default function AlertPopup() {
 
   return (
     <div className="popup-backdrop">
-      <div className="popup" role="alertdialog" aria-labelledby="popup-title">
-        <h2 id="popup-title">{alertLabel(alert.type)}</h2>
-        {alert.room_id && <p>חדר {alert.room_id}</p>}
+      <div
+        className={alert.is_urgent ? "popup popup-urgent" : "popup"}
+        role="alertdialog"
+        aria-labelledby="popup-title"
+      >
+        <h2 id="popup-title">
+          <UrgentBadge alert={alert} /> {alertLabel(alert.type)}
+        </h2>
+        {alert.room_id && (
+          <p>
+            {alert.is_urgent ? (
+              <Link to={`/rooms/${alert.room_id}`} onClick={() => closePopup(alert.id)}>
+                לחדר {alert.room_id}
+              </Link>
+            ) : (
+              `חדר ${alert.room_id}`
+            )}
+          </p>
+        )}
         <p>{alert.message}</p>
         {alert.needs_response ? (
           <>
