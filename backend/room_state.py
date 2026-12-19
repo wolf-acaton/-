@@ -44,10 +44,13 @@ def running_by_sensors(current_amps, temp_near_ac, room_temp):
     return None
 
 
-def main_working_ac(acs):
-    """המזגן הראשי, ואם הוא תקול – השני. None אם כולם תקולים. acs: רשימת "acs" של room_state."""
+def main_working_ac(acs, avoid=()):
+    """המזגן הראשי, ואם הוא תקול – השני. None אם כולם תקולים. acs: רשימת "acs" של room_state.
+
+    avoid: מזגנים שיש להם חשד לתקלה (אישיו #33). הם נבחרים רק אם אין מזגן אחר שאינו תקול.
+    """
     working = [ac for ac in acs if ac["status"] != "faulty"]
-    working.sort(key=lambda ac: not ac["is_main"])
+    working.sort(key=lambda ac: (ac["id"] in avoid, not ac["is_main"]))
     return working[0] if working else None
 
 

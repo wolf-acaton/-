@@ -275,11 +275,16 @@ def create_fault(conn, kind, source, description, ac_id=None, room_id=None, sens
     _add_history(conn, fault_id, timestamp, None, status, "create", None, user)
     if kind == "ac":
         refresh_ac_status(conn, ac_id, notify=notify, timestamp=timestamp)
+    second = ""
+    if kind == "ac" and status == SUSPECT:
+        # המזגן השני ברגע החשד (אישיו #33). import כאן כדי למנוע תלות מעגלית.
+        from second_ac import on_suspect
+        second = on_suspect(conn, ac_id)
 
     if notify and source == "auto":
         place = _place(kind, ac_id, sensor, room_id)
         if kind == "ac":
-            create_alert(conn, "fault_suspect", f"חשד לתקלה ב{place}: {description}",
+            create_alert(conn, "fault_suspect", f"חשד לתקלה ב{place}: {description}{second}",
                          {ALERT_CARETAKER, ALERT_GRADE_SECRETARY}, room_id=room_id, ac_id=ac_id,
                          timestamp=timestamp)
         else:
@@ -338,6 +343,14 @@ def apply_action(conn, fault_id, action, user=None, note=None, notify=True, time
     _add_history(conn, fault_id, timestamp, from_status, to_status, action, note, user)
     if fault["kind"] == "ac":
         refresh_ac_status(conn, fault["ac_id"], notify=notify, timestamp=timestamp)
+        if action == "confirm":
+            # אחרי "מאשר תקלה" פועל רק המזגן השני עד התיקון (אישיו #33)
+            from second_ac import on_confirmed
+            on_confirmed(conn, fault["ac_id"])
+        elif to_status == FIXED_TESTING:
+            # אחרי התיקון מפעילים שוב את המזגן המתוקן, כדי שהבדיקה אחרי התיקון (BR-19) תוכל לרוץ
+            from second_ac import on_fixed
+            on_fixed(conn, fault["ac_id"])
 
     if notify and to_status == CLOSED:
         place = _place(fault["kind"], fault["ac_id"], fault["sensor"], fault["room_id"])
