@@ -84,7 +84,12 @@ def is_evening_for_room(conn, room, timestamp):
 
 
 def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
-                 is_evening=None, timestamp=None):
+                 is_evening=None, timestamp=None, urgent=False):
+    """שומרת התראה לכל נמענת ומחזירה את המספרים שלהן.
+
+    urgent=True: התראה דחופה (למשל שני המזגנים בחדר תקולים, #46). בממשק היא מסומנת "דחוף".
+    גם התראה דחופה נשמרת בערב ברשימת "התראות הערב", כמו כל התראה (סעיף 6.5 באפיון).
+    """
     targets = set(targets)
     unknown = targets - TARGETS
     if unknown or not targets:
@@ -103,8 +108,9 @@ def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
     for user_id, role in _recipients(conn, targets, room).items():
         cur = conn.execute(
             "INSERT INTO alerts (timestamp, type, room_id, ac_id, recipient_role, recipient_user_id, "
-            "message, is_evening) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (timestamp, alert_type, room_id, ac_id, role, user_id, message.strip(), 1 if is_evening else 0),
+            "message, is_evening, is_urgent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (timestamp, alert_type, room_id, ac_id, role, user_id, message.strip(), 1 if is_evening else 0,
+             1 if urgent else 0),
         )
         ids.append(cur.lastrowid)
 

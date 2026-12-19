@@ -15,6 +15,7 @@ from db.database import connect
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from precooling import run_precooling
+from presence_sensor import run_presence_sensor
 from remote_control import run_remote_rules
 from repair_check import run_repair_check
 from sensor_health import run_sensor_health
@@ -61,6 +62,7 @@ def receive_readings(message: RoomMessage):
             remote = run_remote_rules(conn, message.room_id, message.timestamp)
             precooling = run_precooling(conn, message.room_id, message.timestamp)
             sensor_faults = run_sensor_health(conn, message.room_id, message.timestamp)
+            presence_alerts = run_presence_sensor(conn, message.room_id, message.timestamp)  # #30
             cleaning = check_cleaning(conn, message.timestamp, message.room_id)
     except ReadingError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -69,7 +71,8 @@ def receive_readings(message: RoomMessage):
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,
             "empty_room": empty_room, "breaks": breaks, "remote_rules": remote, "timetable": timetable,
             "precooling": precooling, "sensor_faults": sensor_faults, "fault_suspects": suspected,
-            "cleaning_alerts": cleaning, "repair_checks": repairs}
+            "cleaning_alerts": cleaning, "repair_checks": repairs,
+            "presence_sensor": presence_alerts}
 
 
 @router.get("/status")
