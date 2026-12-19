@@ -27,6 +27,8 @@ class TestBoardCommand(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.path, _ = seed(Path(self.tmp) / "test.db", lessons_date="2026-12-17")
+        with connect(self.path) as conn:  # הבדיקה מחדש היא לחדר בלי שיעור. בזמן שיעור BR-06 מטפל
+            conn.execute("DELETE FROM lessons WHERE room_id = '101'")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
         self.sent = []
@@ -214,6 +216,19 @@ class TestBoardCommand(unittest.TestCase):
         self.assertEqual(self.reading(at("11:00"), ON_AMPS, presence=False)["board_command_expired"],
                          ["101-A"])
         self.assertGreater(len(self.empty_room_alerts()), before)
+
+    def test_no_recheck_during_lesson_br06_handles_the_room(self):
+        with connect(self.path) as conn:
+            conn.execute("INSERT INTO lessons (room_id, date, start_time, end_time, subject) "
+                         "VALUES ('101', '2026-12-17', '09:00', '11:00', 'חשבון')")
+        self.command("101-A", "on")
+        result = self.reading(at("10:00"), ON_AMPS, presence=False)
+        self.assertEqual(result["board_command_expired"], [])
+        self.assertEqual(result["empty_room"], [])  # BR-06 סופר מסוף התוקף, 10:00
+        result = self.reading(at("10:05"), ON_AMPS, presence=False)
+        self.assertEqual(result["board_command_expired"], [])
+        self.assertEqual(result["empty_room"], [["alert", "101"]])
+        self.assertIn("בזמן שיעור", self.empty_room_alerts()[0]["message"])
 
     def test_recheck_function_directly(self):
         self.command("101-A", "on")

@@ -15,9 +15,13 @@
     if rules_may_act(conn, "101-A"):
         send_command(conn, "101-A", "off", "החדר ריק 15 דקות", source="auto", rule_code="BR-06")
 
+הכללים שבודקים: חדר ריק וחזרה לחדר (BR-06, BR-07), קירור מראש (BR-01 עד BR-03), הפסקות (BR-08),
+הגנה על חדרי מחשבים (BR-10). כיבוי הלילה (BR-12) לא בודק: הוא גובר על פקודה מהלוח.
+
 "נבדקת שוב": אחרי כל קריאת חיישנים, recheck_expired בודקת מזגנים שהודלקו מהלוח ושהתוקף שלהם נגמר.
-אם החדר ריק והמזגן עדיין דולק, נשלחת התראת "חדר ריק" (עם הכפתורים "לכבות עכשיו" / "להשאיר פועל")
-לאב הבית ולמזכירת השנתון. פעם אחת לכל פקודה.
+אם אין שיעור בחדר, החדר ריק והמזגן עדיין דולק, נשלחת התראת "חדר ריק" (עם הכפתורים "לכבות עכשיו" /
+"להשאיר פועל") לאב הבית ולמזכירת השנתון. פעם אחת לכל פקודה.
+בזמן שיעור BR-06 מטפל בחדר, וסופר את הזמן שהחדר ריק מסוף התוקף (board_command_ended).
 """
 
 from datetime import datetime, timedelta
@@ -79,6 +83,20 @@ def rules_may_act(conn, ac_id, now=None):
     return active_board_command(conn, ac_id, now) is None
 
 
+def board_command_ended(conn, ac_ids, now):
+    """מתי נגמר התוקף של הפקודה מהלוח שנגמרה אחרונה במזגנים האלה (datetime), או None.
+
+    נחשבת רק פקודה שהיא עדיין הפעולה האחרונה ביומן של המזגן, כלומר אף כלל לא פעל עליו מאז.
+    """
+    minutes = valid_minutes(conn)
+    ends = []
+    for ac_id in ac_ids:
+        command = _board_command(conn, ac_id, minutes)
+        if command is not None and _iso(now) >= command["until"]:
+            ends.append(datetime.fromisoformat(command["until"]))
+    return max(ends, default=None)
+
+
 def _already_rechecked(conn, room_id, until):
     return conn.execute(
         "SELECT 1 FROM alerts WHERE type = ? AND room_id = ? AND timestamp >= ? LIMIT 1",
@@ -90,16 +108,19 @@ def recheck_expired(conn, room_id, timestamp):
     """בדיקה חוזרת של הדלקה מהלוח שהתוקף שלה נגמר (נקראת אחרי כל קריאת חיישנים).
 
     חדר ריק ומזגן שעדיין דולק: התראת "חדר ריק" לאב הבית ולמזכירת השנתון.
+    בזמן שיעור לא בודקים: BR-06 (empty_room.py) מטפל בחדר.
     חדר בלי נתון נוכחות לא נבדק (BR-18a: לא מכבים כשחיישן הנוכחות לא שולח).
     מחזירה את המזגנים שנשלחה עליהם התראה.
     """
-    from room_state import room_state  # room_state משתמשת במודול הזה
+    from empty_room import current_lesson  # שני המודולים האלה משתמשים במודול הזה
+    from room_state import room_state
 
-    stamp = _iso(datetime.fromisoformat(str(timestamp)))
+    now = datetime.fromisoformat(str(timestamp))
+    stamp = _iso(now)
     room = conn.execute("SELECT * FROM rooms WHERE id = ?", (room_id,)).fetchone()
-    if room is None:
+    if room is None or current_lesson(conn, room_id, now) is not None:
         return []
-    state = room_state(conn, room, datetime.fromisoformat(stamp))
+    state = room_state(conn, room, now)
     if state["presence"] is not False:
         return []
 
