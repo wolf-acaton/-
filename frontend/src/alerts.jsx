@@ -4,6 +4,7 @@ import { liveUrl } from "./live.js";
 
 export const ALERT_LABELS = {
   empty_room: "חדר ריק",
+  board_command_expired: "חדר ריק: תוקף הפקודה מהלוח נגמר",
   stayed_after_lessons: "בנות נשארו אחרי השיעור האחרון",
   presence_no_lesson: "נוכחות בלי שיעור",
   command_failed: "פקודה לא בוצעה",

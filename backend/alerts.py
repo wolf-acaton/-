@@ -12,6 +12,11 @@ DEFAULT_EVENING_ENDS = "07:00"
 
 EMPTY_ROOM = "empty_room"
 EMPTY_ROOM_MINUTES_TO_OFF = 10
+# חדר ריק בלי שיעור אחרי שהתוקף של הדלקה מהלוח נגמר (#40). אותם כפתורים, בלי ספירה לאחור:
+# המערכת לא מכבה לבד
+BOARD_COMMAND_EXPIRED = "board_command_expired"
+# סוגי ההתראות שאפשר להגיב להן ב"לכבות עכשיו" / "להשאיר פועל", והכלל שנרשם ביומן כשמכבים
+RESPONSE_RULES = {EMPTY_ROOM: "BR-06", BOARD_COMMAND_EXPIRED: "BR-11"}
 
 
 class AlertError(ValueError):

@@ -19,14 +19,14 @@
 הגנה על חדרי מחשבים (BR-10). כיבוי הלילה (BR-12) לא בודק: הוא גובר על פקודה מהלוח.
 
 "נבדקת שוב": אחרי כל קריאת חיישנים, recheck_expired בודקת מזגנים שהודלקו מהלוח ושהתוקף שלהם נגמר.
-אם אין שיעור בחדר, החדר ריק והמזגן עדיין דולק, נשלחת התראת "חדר ריק" (עם הכפתורים "לכבות עכשיו" /
-"להשאיר פועל") לאב הבית ולמזכירת השנתון. פעם אחת לכל פקודה.
+אם אין שיעור בחדר, החדר ריק והמזגן עדיין דולק, נשלחת התראת board_command_expired (עם הכפתורים
+"לכבות עכשיו" / "להשאיר פועל", בלי ספירה לאחור) לאב הבית ולמזכירת השנתון. פעם אחת לכל פקודה.
 בזמן שיעור BR-06 מטפל בחדר, וסופר את הזמן שהחדר ריק מסוף התוקף (board_command_ended).
 """
 
 from datetime import datetime, timedelta
 
-from alerts import CARETAKER, EMPTY_ROOM, GRADE_SECRETARY, create_alert
+from alerts import BOARD_COMMAND_EXPIRED, CARETAKER, GRADE_SECRETARY, create_alert
 from api.settings import read_rule
 from sensor_readings import current_time
 
@@ -103,7 +103,7 @@ def board_command_ended(conn, ac_ids, now):
 def _already_rechecked(conn, room_id, until):
     return conn.execute(
         "SELECT 1 FROM alerts WHERE type = ? AND room_id = ? AND timestamp >= ? LIMIT 1",
-        (EMPTY_ROOM, room_id, until),
+        (BOARD_COMMAND_EXPIRED, room_id, until),
     ).fetchone() is not None
 
 
@@ -143,7 +143,7 @@ def recheck_expired(conn, room_id, timestamp):
     acs_text = f"המזגן {expired[0]} עדיין דולק" if len(expired) == 1 else \
         f"המזגנים {', '.join(expired)} עדיין דולקים"
     create_alert(
-        conn, EMPTY_ROOM,
+        conn, BOARD_COMMAND_EXPIRED,
         f"חדר {room_id} ריק, ו{acs_text}: התוקף של ההדלקה מהלוח ({minutes} דקות) נגמר",
         [CARETAKER, GRADE_SECRETARY], room_id=room_id, timestamp=stamp,
     )

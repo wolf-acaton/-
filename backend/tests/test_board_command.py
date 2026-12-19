@@ -78,10 +78,10 @@ class TestBoardCommand(unittest.TestCase):
         res = self.client.patch("/api/rules/BR-11", json=changes, headers=self.headers("caretaker"))
         self.assertEqual(res.status_code, 200, res.text)
 
-    def empty_room_alerts(self, room_id="101"):
+    def recheck_alerts(self, alert_type="board_command_expired", room_id="101"):
         with connect(self.path) as conn:
             return [dict(r) for r in conn.execute(
-                "SELECT * FROM alerts WHERE type = 'empty_room' AND room_id = ? ORDER BY id", (room_id,))]
+                "SELECT * FROM alerts WHERE type = ? AND room_id = ? ORDER BY id", (alert_type, room_id))]
 
     def room_ac(self, ac_id):
         room = self.client.get(f"/api/rooms/{ac_id.split('-')[0]}", headers=self.headers("caretaker")).json()
@@ -174,23 +174,23 @@ class TestBoardCommand(unittest.TestCase):
         self.command("101-A", "on")
         for hhmm in ("09:05", "09:30", "09:55"):
             self.assertEqual(self.reading(at(hhmm), ON_AMPS, presence=False)["board_command_expired"], [])
-        self.assertEqual(self.empty_room_alerts(), [])
+        self.assertEqual(self.recheck_alerts(), [])
 
         result = self.reading(at("10:00"), ON_AMPS, presence=False)
         self.assertEqual(result["board_command_expired"], ["101-A"])
-        alerts = self.empty_room_alerts()
+        alerts = self.recheck_alerts()
         self.assertEqual({a["recipient_role"] for a in alerts}, {"caretaker", "secretary"})
         self.assertIn("60 דקות", alerts[0]["message"])
         self.assertEqual(alerts[0]["timestamp"], at("10:00"))
 
         # פעם אחת לכל פקודה
         self.assertEqual(self.reading(at("10:05"), ON_AMPS, presence=False)["board_command_expired"], [])
-        self.assertEqual(len(self.empty_room_alerts()), len(alerts))
+        self.assertEqual(len(self.recheck_alerts()), len(alerts))
 
     def test_occupied_room_is_rechecked_when_it_empties(self):
         self.command("101-A", "on")
         self.reading(at("10:00"), ON_AMPS, presence=True)
-        self.assertEqual(self.empty_room_alerts(), [])
+        self.assertEqual(self.recheck_alerts(), [])
         self.assertEqual(self.reading(at("10:20"), ON_AMPS, presence=False)["board_command_expired"],
                          ["101-A"])
 
@@ -214,16 +214,16 @@ class TestBoardCommand(unittest.TestCase):
     def test_new_board_command_gets_its_own_recheck(self):
         self.command("101-A", "on")
         self.reading(at("10:00"), ON_AMPS, presence=False)
-        alert = self.empty_room_alerts()[0]
+        alert = self.recheck_alerts()[0]
         res = self.client.post(f"/api/alerts/{alert['id']}/respond", json={"choice": "keep_on"},
                                headers=self.headers("caretaker"))
         self.assertEqual(res.status_code, 200, res.text)
-        before = len(self.empty_room_alerts())
+        before = len(self.recheck_alerts())
         self.command("101-A", "on")  # 10:00: עוד 60 דקות
         self.assertEqual(self.reading(at("10:30"), ON_AMPS, presence=False)["board_command_expired"], [])
         self.assertEqual(self.reading(at("11:00"), ON_AMPS, presence=False)["board_command_expired"],
                          ["101-A"])
-        self.assertGreater(len(self.empty_room_alerts()), before)
+        self.assertGreater(len(self.recheck_alerts()), before)
 
     def test_no_recheck_during_lesson_br06_handles_the_room(self):
         with connect(self.path) as conn:
@@ -236,7 +236,29 @@ class TestBoardCommand(unittest.TestCase):
         result = self.reading(at("10:05"), ON_AMPS, presence=False)
         self.assertEqual(result["board_command_expired"], [])
         self.assertEqual(result["empty_room"], [["alert", "101"]])
-        self.assertIn("בזמן שיעור", self.empty_room_alerts()[0]["message"])
+        self.assertIn("בזמן שיעור", self.recheck_alerts("empty_room")[0]["message"])
+        self.assertEqual(self.recheck_alerts(), [])
+
+    def test_recheck_alert_has_buttons_but_no_countdown(self):
+        """המערכת לא מכבה לבד אחרי הבדיקה מחדש, ולכן המסך לא מציג ספירה לאחור."""
+        self.command("101-A", "on")
+        self.reading(at("10:00"), ON_AMPS, presence=False)
+        for username in ("caretaker", "secretary_d"):
+            alerts = self.client.get("/api/alerts", headers=self.headers(username)).json()
+            alert = next(a for a in alerts if a["type"] == "board_command_expired")
+            self.assertTrue(alert["needs_response"])
+            self.assertIsNone(alert["countdown_minutes"])
+
+        res = self.client.post(f"/api/alerts/{alert['id']}/respond", json={"choice": "turn_off"},
+                               headers=self.headers("secretary_d"))
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertEqual(res.json()["turned_off"], ["101-A"])
+        self.assertFalse(res.json()["alert"]["needs_response"])
+        with connect(self.path) as conn:
+            last = conn.execute("SELECT action, source, rule_code FROM decisions WHERE ac_id = '101-A' "
+                                "ORDER BY id DESC LIMIT 1").fetchone()
+        self.assertEqual(tuple(last), ("off", "dashboard", "BR-11"))
+        self.assertTrue(self.may_act("101-A", "10:05"))  # "לכבות עכשיו" בלי תוקף
 
     def test_recheck_function_directly(self):
         self.command("101-A", "on")
