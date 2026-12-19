@@ -73,7 +73,8 @@ class FaultDetectionBase(unittest.TestCase):
     def send(self, hhmm, a_amps=WORKING, a_temp=WARM_AIR, room_temp=ROOM, b_temp=None, presence=True,
              room="101"):
         if b_temp is None:
-            b_temp = room_temp
+            # המזגן השני תקין: אם המערכת הדליקה אותו (המזגן השני ברגע החשד, #33), הוא מקרר
+            b_temp = COLD_AIR if self.b_turned_on(room) else room_temp
         message = {"room_id": room, "timestamp": f"{DAY}T{hhmm}:00", "presence": presence,
                    "room_temp": room_temp,
                    "acs": [{"ac_id": f"{room}-A", "temp_near_ac": a_temp, "current_amps": a_amps},
@@ -81,6 +82,11 @@ class FaultDetectionBase(unittest.TestCase):
         res = self.client.post("/api/sensors/readings", json=message)
         self.assertEqual(res.status_code, 200, res.text)
         return res.json()["fault_suspects"]
+
+    def b_turned_on(self, room):
+        last = self.rows("SELECT action FROM decisions WHERE ac_id = ? AND action IN ('on', 'off') "
+                         "AND would_do = 0 ORDER BY id DESC LIMIT 1", (f"{room}-B",))
+        return bool(last) and last[0]["action"] == "on"
 
     def send_many(self, start, end, **kw):
         opened = []
@@ -408,7 +414,9 @@ class TestNoResponseToCommands(FaultDetectionBase):
         types = [a["type"] for a in self.alerts()]
         self.assertNotIn("command_failed", types)  # ההתראה על החשד מחליפה אותה
         self.assertEqual(types.count("fault_suspect"), 2)
-        self.assertEqual(len([p for p in self.sent if p["action"] == "on"]), 2)
+        # רק הפקודות ל-101-A. ברגע החשד נשלחת גם הדלקה ל-101-B (המזגן השני, #33)
+        self.assertEqual(len([p for p in self.sent if p["action"] == "on" and p["ac_id"] == "101-A"]), 2)
+        self.assertEqual(len([p for p in self.sent if p["action"] == "on" and p["ac_id"] == "101-B"]), 1)
 
     def test_off_command_ignored_twice(self):
         self.command("101-A", "off")
@@ -469,7 +477,7 @@ class TestNoResponseToCommands(FaultDetectionBase):
         self.send("09:10", a_amps=OFF, a_temp=ROOM)
         self.assertEqual(self.ac_faults(), [])
         self.send("09:15", a_amps=OFF, a_temp=ROOM)
-        self.assertEqual(len([p for p in self.sent if p["action"] == "on"]), 3)
+        self.assertEqual(len([p for p in self.sent if p["action"] == "on" and p["ac_id"] == "101-A"]), 3)
         self.assertIn("3 פקודות הדלקה", self.ac_faults()[0]["description"])
 
     def test_ac_that_responded_is_fine(self):
