@@ -6,11 +6,12 @@ from datetime import datetime
 
 from alerts import CARETAKER, create_alert
 from decision_log import record_decision
+from fault_detection import command_attempts, on_command_failed
 from room_state import running_by_sensors
 from sensor_readings import current_time
 
 DEFAULT_HARDWARE_URL = "http://localhost:8100"
-MAX_ATTEMPTS = 2
+# כמה פעמים שולחים פקודה לפני שמחליטים שהמזגן לא מגיב: commands_without_response בכלל BR-14 (ברירת מחדל 2)
 REMOTE_READINGS_NEEDED = 2
 
 IR_ACTIONS = {"on", "off", "set"}
@@ -161,11 +162,15 @@ def _fail(conn, command, timestamp):
     conn.execute("UPDATE commands SET status = 'failed', checked_at = ? WHERE id = ?",
                  (timestamp, command["id"]))
     word = _word(command)
-    create_alert(
-        conn, "command_failed",
-        f"המזגן {command['ac_id']} לא הגיב לפקודת {word}, גם אחרי שליחה חוזרת",
-        [CARETAKER], ac_id=command["ac_id"], timestamp=timestamp,
-    )
+    # מזגן שלא מגיב לפקודות: חשד לתקלה (אישיו #32, BR-14). ההתראה על החשד מחליפה את ההתראה הרגילה,
+    # כדי שאב הבית לא יקבל שתי התראות על אותו דבר.
+    suspect = on_command_failed(conn, command, command["attempts"], timestamp)
+    if suspect is None:
+        create_alert(
+            conn, "command_failed",
+            f"המזגן {command['ac_id']} לא הגיב לפקודת {word}, גם אחרי שליחה חוזרת",
+            [CARETAKER], ac_id=command["ac_id"], timestamp=timestamp,
+        )
     _record_actual_state(conn, command, f"הפקודה לא בוצעה: המזגן לא הגיב לפקודת {word}", timestamp)
 
 
@@ -177,6 +182,7 @@ def verify_commands(conn, room_id, timestamp):
         (room_id, timestamp),
     ).fetchall()
     monitoring = monitoring_only(conn) if pending else False
+    max_attempts = command_attempts(conn) if pending else None
     results = []
     for command in pending:
         states = sensor_states(conn, command["ac_id"], 1)
@@ -189,7 +195,7 @@ def verify_commands(conn, room_id, timestamp):
         elif monitoring and not is_night_shutoff(command["action"], command["rule_code"]):
             _cancel(conn, command, timestamp)
             results.append((command["id"], "cancelled"))
-        elif command["attempts"] < MAX_ATTEMPTS:
+        elif command["attempts"] < max_attempts:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
             transmit(_payload(command), room_command_url(conn, command["ac_id"]))

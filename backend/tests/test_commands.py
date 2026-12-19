@@ -94,8 +94,15 @@ class TestCommands(unittest.TestCase):
 
         self.send_reading("101", "2026-12-17T09:10:00", OFF_AMPS)
         self.assertEqual(self.status_of(result["command_id"])["status"], "failed")
-        alerts = self.rows("SELECT type, ac_id, recipient_role FROM alerts")
-        self.assertEqual(alerts, [{"type": "command_failed", "ac_id": "101-A", "recipient_role": "caretaker"}])
+        # המזגן לא הגיב לשתי פקודות, והזרם והטמפרטורה מסכימים: נפתח חשד לתקלה (#32),
+        # וההתראה על החשד מחליפה את ההתראה "פקודה לא בוצעה"
+        # (בלי תזכורות #42: הן לפי שעון השרת, והתאריך בטסט כבר עבר)
+        alerts = self.rows("SELECT type, ac_id, recipient_role FROM alerts WHERE type != 'fault_reminder' "
+                           "ORDER BY recipient_role")
+        self.assertEqual(alerts, [{"type": "fault_suspect", "ac_id": "101-A", "recipient_role": "caretaker"},
+                                  {"type": "fault_suspect", "ac_id": "101-A", "recipient_role": "secretary"}])
+        faults = self.rows("SELECT ac_id, source, status FROM faults")
+        self.assertEqual(faults, [{"ac_id": "101-A", "source": "auto", "status": "suspect"}])
         self.assertEqual(len(self.sent), 2)
         ac = self.rows("SELECT is_on FROM acs WHERE id = '101-A'")[0]
         self.assertEqual(ac["is_on"], 0)
