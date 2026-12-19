@@ -1,7 +1,7 @@
 """בדיקה כוללת: יום לימודים שלם ברצף אחד (אישיו #49). מתיקיית backend:
     python -m unittest tests.test_full_day -v
 
-כמו בטסטים של #32 ו-#45: הסימולטור (hardware/simulator) מריץ את כל 38 החדרים, כל 5 דקות הקריאות
+כמו בטסטים של #32 ו-#45, על נתוני הדמה (38 חדרים, data="demo"): הסימולטור (hardware/simulator) מריץ את כל 38 החדרים, כל 5 דקות הקריאות
 עוברות בכתובת האמיתית /api/sensors/readings, והפקודות של השרת מגיעות לסימולטור.
 הסימולטור והשרת עובדים לפי אותה מערכת שעות (demo_schedule.py), ואב הבית פועל דרך ה-API כמו מהממשק.
 
@@ -58,7 +58,7 @@ class FullDay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
-        cls.path, _ = seed(Path(cls.tmp) / "test.db", lessons_date=DAY.date().isoformat())
+        cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date=DAY.date().isoformat())
         cls.old_env = {k: os.environ.get(k) for k in ("AKLIMA_DB", "AKLIMA_WEATHER_FETCH")}
         os.environ["AKLIMA_DB"] = str(cls.path)
         os.environ["AKLIMA_WEATHER_FETCH"] = "off"
@@ -75,8 +75,8 @@ class FullDay(unittest.TestCase):
         cls.headers = {}
         cls.notes = {}  # מה קרה באמצע (מזהה תקלה, תשובות של ה-API)
         sim_schedule = {r["id"]: [(hhmm_to_min(s), hhmm_to_min(e), "lesson") for s, e in schedule.get(r["id"], [])]
-                        for r in build_rooms()}
-        cls.sim = Simulation(DAY.replace(hour=7), seed=1, outside_min=26, outside_max=34, schedule=sim_schedule)
+                        for r in build_rooms("demo")}
+        cls.sim = Simulation(DAY.replace(hour=7), data="demo", seed=1, outside_min=26, outside_max=34, schedule=sim_schedule)
         try:
             cls.run_scenario()
         except Exception:
