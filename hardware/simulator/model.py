@@ -7,6 +7,7 @@ import math
 import random
 from datetime import datetime, timedelta
 
+from room_backup import RoomBackup, SimRoomHardware
 from rooms import build_rooms, build_schedule, min_to_hhmm
 
 VOLTS = 230
@@ -103,6 +104,8 @@ class Simulation:
         self.acs = {ac.id: ac for room in self.rooms.values() for ac in room.acs}
         self.events = []        # (time, text) - shown on the console
         self.stay_in_break = {}  # room_id -> bool for the current break
+        # Every room controller also runs the night shutdown and BR-10 when the server is down (#16)
+        self.backups = {r.id: RoomBackup(SimRoomHardware(self, r)) for r in self.rooms.values()}
         self._update_presence(announce=False)
 
     # ---------- helpers ----------
@@ -261,6 +264,8 @@ class Simulation:
         self.clock += timedelta(minutes=1)
         self._update_presence(announce=True)
         self._physics()
+        for backup in self.backups.values():
+            backup.step(self.clock)
 
     def _update_presence(self, announce):
         minute = self.now_min()
@@ -350,7 +355,7 @@ class Simulation:
 
     # ---------- what the room controllers send ----------
 
-    def ac_air_temp(self, ac, room):
+    def ac_air_temp(self, ac, room, noise=True):
         """Temperature measured by the sensor next to the AC."""
         if ac.running and ac.compressor and not ac.not_cooling:
             target = room.temp - 7 if ac.mode == "cool" else room.temp + 9
@@ -358,7 +363,7 @@ class Simulation:
             target = room.temp - 1.5 if ac.mode == "cool" else room.temp + 2
         else:
             target = room.temp + 0.3
-        return target + self.rng.uniform(-0.2, 0.2)
+        return target + (self.rng.uniform(-0.2, 0.2) if noise else 0)
 
     def readings(self):
         """One message per room controller, like the ESP32 will send every 5 minutes.
@@ -390,8 +395,17 @@ class Simulation:
                     item["current_amps"] = round(amps, 2)
                 acs.append(item)
             msg["acs"] = acs
+            report = self.backups[room.id].report_items()
+            if report:
+                msg["offline_actions"] = report  # what the controller did alone (#16)
             messages.append(msg)
         return messages
+
+    def server_answered(self, msg, answer):
+        """The server answered a room message: keep its backup settings, drop what it got (#16)."""
+        sent_at = datetime.fromisoformat(msg["timestamp"])
+        self.backups[msg["room_id"]].server_answered(sent_at, answer.get("backup"),
+                                                     msg.get("offline_actions", []))
 
     # ---------- status ----------
 
