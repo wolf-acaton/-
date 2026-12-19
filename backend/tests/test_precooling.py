@@ -359,6 +359,7 @@ class TestEndpoints(PrecoolingBase):
         self.assertEqual(data["location"], "בני ברק")
         self.assertEqual(len(data["hours"]), 24)
         self.assertEqual(data["hours"][8], {"hour": f"{DAY}T08:00", "temperature": 31.0, "source": "manual"})
+        self.assertEqual(data["outside_now"], 31.0)  # לפס העליון במסכים (#108)
 
     def test_fetch_does_not_lock_the_database(self):
         """המשיכה לוקחת כמה שניות ברשת. בזמן הזה חדר אחר צריך להצליח לכתוב למסד."""

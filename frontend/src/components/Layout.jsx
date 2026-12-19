@@ -1,10 +1,11 @@
 import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar.jsx";
 import ServerStatus from "./ServerStatus.jsx";
+import OutsideTemp from "./OutsideTemp.jsx";
 import AlertBell from "./AlertBell.jsx";
 import AlertPopup from "./AlertPopup.jsx";
 import Mizi, { MIZI_ROLES } from "./Mizi.jsx";
-import { ROLE_LABELS, canOpen } from "../navigation.js";
+import { canOpen } from "../navigation.js";
 import { useAuth } from "../useAuth.jsx";
 import { AlertsProvider } from "../alerts.jsx";
 
@@ -16,18 +17,19 @@ export default function Layout() {
     <AlertsProvider token={showAlerts ? token : null}>
       <div className="app">
         <Sidebar />
-        <main className="main">
-          <div className="header">
-            <span>
-              <strong>{user.name}</strong> | {ROLE_LABELS[user.role]}
-            </span>
+        <div className="content">
+          {/* הפס העליון (#108): מזג האוויר, החיבור לשרת וההתראות. שם המשתמשת בתחתית התפריט */}
+          <header className="header">
             <span className="header-tools">
-              {showAlerts && <AlertBell />}
+              <OutsideTemp />
               <ServerStatus />
+              {showAlerts && <AlertBell />}
             </span>
-          </div>
-          <Outlet />
-        </main>
+          </header>
+          <main className="main">
+            <Outlet />
+          </main>
+        </div>
       </div>
       {showAlerts && <AlertPopup />}
       {showMizi && <Mizi key={user.id} />}

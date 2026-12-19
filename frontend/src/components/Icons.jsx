@@ -1,0 +1,95 @@
+// אייקונים קטנים לתפריט ולפס העליון (#108). ציור קווי, בצבע הטקסט שמסביב.
+
+const PATHS = {
+  "/": (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  "/alerts": (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" />
+      <path d="M10 20a2 2 0 0 0 4 0" />
+    </>
+  ),
+  "/overview": (
+    <>
+      <path d="M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "/faults": <path d="M14 6a4 4 0 0 0-5 5L4 16l4 4 5-5a4 4 0 0 0 5-5l-2 2-2-2 2-2z" />,
+  "/ac": (
+    <>
+      <rect x="3" y="5" width="18" height="9" rx="2" />
+      <path d="M7 18v2M12 18v2M17 18v2M6 11h12" />
+    </>
+  ),
+  "/cleaning": <path d="M12 3c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z" />,
+  "/savings": <path d="M4 19h16M7 16v-5M12 16V7M17 16v-8" />,
+  "/maintenance-report": (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 8h6M9 12h6M9 16h4" />
+    </>
+  ),
+  "/settings": (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  "/users": (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 11a3 3 0 1 0 0-6M21 20c0-3-1.8-5.3-4.5-5.9" />
+    </>
+  ),
+  logout: <path d="M9 4H5v16h4M14 8l-4 4 4 4M10 12h10" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5" />
+    </>
+  ),
+};
+
+export function Icon({ name, size = 18 }) {
+  return (
+    <svg
+      className="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {PATHS[name] ?? PATHS["/"]}
+    </svg>
+  );
+}
+
+// הלוגו של אקלימה: מזגן קיר קטן עם אוויר קר
+export function Logo({ size = 24 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="3" y="6" width="26" height="13" rx="4" fill="none" stroke="#16566a" strokeWidth="2.4" />
+      <line x1="7" y1="15" x2="25" y2="15" stroke="#16566a" strokeWidth="2" strokeLinecap="round" />
+      <path
+        d="M10 23 q-2 3 0 6 M16 23 q-2 3 0 6 M22 23 q-2 3 0 6"
+        stroke="#2b8299"
+        strokeWidth="2"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
