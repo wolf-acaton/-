@@ -9,13 +9,19 @@ import { Link } from "react-router-dom";
 import kooliSvg from "../assets/kooli.svg?raw";
 import { apiGet, apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
+import { useAuth } from "../useAuth.jsx";
 import "./Mizi.css";
 
 export const MIZI_ROLES = ["caretaker", "management"];
 
 const NAME = "מיזי";
-const WELCOME = "היי, אני מיזי! אפשר לשאול אותי כל דבר על המזגנים.";
-const EXAMPLES = ["למה בחדר 203 היה חם אתמול?", "כמה עלו התיקונים בקומה 2 החודש?", "איזה מזגן הכי בעייתי?"];
+const HELLO = "היי, אני מיזי! יש שאלה?"; // הבועה הקטנה ליד הרובוט (#108)
+const EXAMPLES = ["איזה מזגן הכי בעייתי?", "למה בחדר 203 היה חם?"]; // קצרות, כדי שייכנסו בשורה אחת
+
+function welcome(name) {
+  const first = name?.trim().split(/\s+/)[0];
+  return `היי${first ? ` ${first}` : ""}, אני מיזי! אפשר לשאול אותי כל דבר על המזגנים.`;
+}
 const STATUS_EVERY_MS = 60000;
 const HISTORY_SENT = 6; // כמה הודעות קודמות נשלחות, בשביל שאלות המשך ("ומה עם 204?")
 const MAX_QUESTION = 400;
@@ -52,9 +58,11 @@ function Sources({ sources }) {
 }
 
 export default function Mizi() {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const [showHello, setShowHello] = useState(true);
   const [status, setStatus] = useState(null); // {available, message}
-  const [messages, setMessages] = useState([{ role: "assistant", text: WELCOME }]);
+  const [messages, setMessages] = useState(() => [{ role: "assistant", text: welcome(user?.name) }]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const listRef = useRef(null);
@@ -130,12 +138,21 @@ export default function Mizi() {
       {open && (
         <section className="mizi-chat" role="dialog" aria-label={`צ'אט עם ${NAME}`}>
           <header className="mizi-head">
-            <Art svg={HEAD_ART} className="mizi-head-art" />
-            <strong>{NAME}</strong>
-            <span className="mizi-state" role="status">
-              <span className="mizi-dot" />
-              {status === null ? "בודק..." : available ? "מחובר" : "לא זמין"}
+            <span className="mizi-face">
+              <Art svg={HEAD_ART} className="mizi-head-art" />
             </span>
+            <span className="mizi-title">
+              <strong>{NAME}</strong>
+              <span className="mizi-state" role="status">
+                <span className="mizi-dot" />
+                {status === null ? "בודק..." : available ? "מחובר" : "לא זמין"}
+              </span>
+            </span>
+            <button type="button" className="mizi-close" onClick={() => setOpen(false)} aria-label="סגירת הצ'אט">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
           </header>
 
           <div className="mizi-messages" ref={listRef} aria-live="polite">
@@ -153,16 +170,6 @@ export default function Mizi() {
               </div>
             )}
 
-            {onlyWelcome && !thinking && (
-              <div className="mizi-examples">
-                {EXAMPLES.map((q) => (
-                  <button key={q} type="button" onClick={() => send(q)}>
-                    {q}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {thinking && (
               <div className="mizi-msg mizi-assistant mizi-typing" aria-label={`${NAME} חושב`}>
                 <span />
@@ -171,6 +178,16 @@ export default function Mizi() {
               </div>
             )}
           </div>
+
+          {!thinking && (
+            <div className="mizi-examples">
+              {EXAMPLES.map((q) => (
+                <button key={q} type="button" onClick={() => send(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form className="mizi-input" onSubmit={onSubmit}>
             <input
@@ -183,23 +200,36 @@ export default function Mizi() {
             />
             <button type="submit" disabled={!input.trim() || thinking} aria-label="שליחה">
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M19 12H6M11 6l-6 6 6 6" />
+                <path d="M20 4L4 11l7 2 2 7z" />
               </svg>
             </button>
           </form>
         </section>
       )}
 
-      <button
-        type="button"
-        className="mizi-bot"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label={open ? `סגירת הצ'אט עם ${NAME}` : `פתיחת צ'אט עם ${NAME}`}
-        title={available ? NAME : `${NAME} – לא זמין`}
-      >
-        <Art svg={FULL_ART} className="mizi-bot-art" />
-      </button>
+      <div className="mizi-dock">
+        <button
+          type="button"
+          className="mizi-bot"
+          onClick={() => {
+            setOpen((o) => !o);
+            setShowHello(false);
+          }}
+          aria-expanded={open}
+          aria-label={open ? `סגירת הצ'אט עם ${NAME}` : `פתיחת צ'אט עם ${NAME}`}
+          title={available ? NAME : `${NAME} – לא זמין`}
+        >
+          <Art svg={FULL_ART} className="mizi-bot-art" />
+        </button>
+        {showHello && !open && (
+          <div className="mizi-hello">
+            {HELLO}
+            <button type="button" onClick={() => setShowHello(false)} aria-label="הסתרת ההודעה">
+              ×
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

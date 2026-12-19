@@ -10,6 +10,11 @@ export default function ServerStatus() {
       .catch(() => setConnected(false));
   }, []);
 
-  if (connected === null) return <span>בודקת חיבור...</span>;
-  return <span>{connected ? "השרת מחובר ✅" : "אין חיבור לשרת ❌"}</span>;
+  if (connected === null) return <span className="chip">בודקת חיבור...</span>;
+  return (
+    <span className="chip">
+      <span className={`status-dot ${connected ? "ok" : "bad"}`} aria-hidden="true" />
+      {connected ? "השרת מחובר" : "אין חיבור לשרת"}
+    </span>
+  );
 }
