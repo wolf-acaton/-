@@ -1,0 +1,33 @@
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.metric {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.metric-title {
+  color: #555;
+  font-size: 0.9em;
+}
+
+.metric-value {
+  font-size: 1.8em;
+  margin: 4px 0;
+}
+
+.metric-detail {
+  color: #666;
+  font-size: 0.85em;
+}
+
+.metric-target {
+  color: #2f4a7a;
+  font-size: 0.85em;
+  margin-top: 4px;
+}
