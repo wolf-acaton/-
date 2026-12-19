@@ -1,7 +1,11 @@
+import http.client
 import json
 import os
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 
 from alerts import CARETAKER, create_alert
@@ -10,7 +14,8 @@ from fault_detection import command_attempts, on_command_failed
 from room_state import running_by_sensors
 from sensor_readings import current_time
 
-DEFAULT_HARDWARE_URL = "http://localhost:8100"
+# 127.0.0.1 ולא localhost: ב-Windows כל פנייה ל-localhost מנסה קודם IPv6 ומחכה כשתי שניות
+DEFAULT_HARDWARE_URL = "http://127.0.0.1:8100"
 # כמה פעמים שולחים פקודה לפני שמחליטים שהמזגן לא מגיב: commands_without_response בכלל BR-14 (ברירת מחדל 2)
 REMOTE_READINGS_NEEDED = 2
 
@@ -50,8 +55,57 @@ def transmit(payload, url):
     try:
         with urllib.request.urlopen(req, timeout=3):
             return True
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+        # ValueError / InvalidURL: כתובת פגומה של לוח. מזגן אחד לא מקבל את הפקודה, והשאר כן
         return False
+
+
+_outbox = ContextVar("outbox", default=None)
+
+
+@contextmanager
+def deferred_send():
+    """פקודות שנוצרות בתוך הבלוק נשלחות רק בסופו, אחרי שהמסד נשמר ושוחרר.
+
+        with deferred_send(), connect() as conn:   # הסדר חשוב: המסד נסגר לפני השליחה
+
+    כך המסד לא נשאר נעול בזמן שמחכים ללוחות: בכיבוי הלילה יש עשרות פקודות, ולוח שלא עונה מעכב
+    כל פקודה עד 3 שניות, ובינתיים קריאות החיישנים נכשלות ב-"database is locked".
+    בתוך הבלוק delivered הוא None. אם הבלוק נכשל, המסד מתבטל ושום פקודה לא נשלחת.
+    """
+    outbox = []
+    token = _outbox.set(outbox)
+    try:
+        yield
+    finally:
+        _outbox.reset(token)
+    transmit_all(outbox)
+
+
+def transmit_all(outbox):
+    """שולחת במקביל. פקודות לאותו מזגן נשלחות לפי הסדר."""
+    queues = {}
+    for payload, url in outbox:
+        queues.setdefault((url, payload["ac_id"]), []).append(payload)
+    if not queues:
+        return
+
+    def send(item):
+        (url, _), payloads = item
+        for payload in payloads:
+            transmit(payload, url)
+
+    with ThreadPoolExecutor(max_workers=min(16, len(queues))) as pool:
+        list(pool.map(send, queues.items()))
+
+
+def _dispatch(payload, url):
+    """שולחת עכשיו, או שומרת לסוף הבלוק של deferred_send (ואז מחזירה None)."""
+    outbox = _outbox.get()
+    if outbox is None:
+        return transmit(payload, url)
+    outbox.append((payload, url))
+    return None
 
 
 def monitoring_only(conn):
@@ -119,7 +173,7 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         (ac_id, action, channel, setpoint, mode, decision_id, sent_at, status),
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
-    delivered = transmit(_payload(command), room_command_url(conn, ac_id))
+    delivered = _dispatch(_payload(command), room_command_url(conn, ac_id))
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
             "monitoring_only": False, "decision_id": decision_id}
 
@@ -198,7 +252,7 @@ def verify_commands(conn, room_id, timestamp):
         elif command["attempts"] < max_attempts:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
-            transmit(_payload(command), room_command_url(conn, command["ac_id"]))
+            _dispatch(_payload(command), room_command_url(conn, command["ac_id"]))
             results.append((command["id"], "resent"))
         else:
             _fail(conn, command, timestamp)

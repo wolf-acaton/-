@@ -83,10 +83,18 @@ export function AlertsProvider({ token, children }) {
 
   const respond = useCallback(
     async (alertId, choice) => {
-      const result = await apiPost(`/api/alerts/${alertId}/respond`, { choice });
-      setPopups((prev) => prev.filter((a) => a.id !== alertId));
-      changed();
-      return result;
+      const close = () => {
+        setPopups((prev) => prev.filter((a) => a.id !== alertId));
+        changed();
+      };
+      try {
+        const result = await apiPost(`/api/alerts/${alertId}/respond`, { choice });
+        close();
+        return result;
+      } catch (error) {
+        if (error.status === 409) close(); // מישהי אחרת כבר ענתה. מה שהיא בחרה מופיע במסך ההתראות
+        throw error;
+      }
     },
     [changed],
   );
