@@ -217,6 +217,21 @@ class TestEmptyRoom(unittest.TestCase):
         self.assertEqual(self.reading("12:25", True), [])
         self.assertEqual(self.sent, [])
 
+    def test_board_off_that_expires_does_not_restart_the_count(self):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE lessons SET end_time = '14:00' WHERE room_id = ?", (ROOM,))
+        self.b_on = True
+        self.walk("11:45", "11:55", True)
+        self.reading("12:00", False)
+        self.board(f"{ROOM}-A", "off")  # 12:00: בתוקף עד 13:00
+        self.reading("12:05", False, a_on=False)
+        self.walk("12:10", "12:15", False)
+        self.assertEqual(self.sent, [(f"{ROOM}-B", "off")])
+        self.b_on = False
+        results = self.walk("12:20", "13:20", False)
+        self.assertTrue(all(r == [] for r in results.values()), results)  # אין מה לכבות: אין התראה חדשה
+        self.assertEqual(len({a["timestamp"] for a in self.alerts()}), 1)
+
     def test_board_command_without_br11_does_not_protect(self):
         with connect(self.path) as conn:
             conn.execute("UPDATE rules SET is_active = 0 WHERE code = 'BR-11'")

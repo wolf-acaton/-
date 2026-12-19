@@ -110,6 +110,14 @@ class TestBoardCommand(unittest.TestCase):
             send_command(conn, "102-A", "on", "קירור מראש", "auto", rule_code="BR-02")
         self.assertTrue(self.may_act("102-A", "09:10"))
 
+    def test_turn_off_now_from_alert_has_no_validity(self):
+        """"לכבות עכשיו" מהתראת חדר ריק נשלח מהלוח עם BR-06, ולא חוסם את הכללים."""
+        with connect(self.path) as conn:
+            send_command(conn, "101-A", "off", "כיבוי עכשיו מהתראת חדר ריק", source="dashboard",
+                         rule_code="BR-06")
+        self.assertIsNone(self.active("101-A", "09:05"))
+        self.assertTrue(self.may_act("101-A", "09:05"))
+
     def test_relay_commands_have_no_validity(self):
         res = self.command("101-A", "relay_off")
         self.assertEqual(res.status_code, 200, res.text)

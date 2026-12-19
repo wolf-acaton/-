@@ -57,6 +57,8 @@ def _board_command(conn, ac_id, minutes):
     last = _last_decision(conn, ac_id)
     if last is None or last["source"] != "dashboard" or last["action"] not in ACTIONS:
         return None
+    if last["rule_code"] is not None:
+        return None  # "לכבות עכשיו" מהתראת חדר ריק (rule_code=BR-06) הוא לא פקודה מהלוח עם תוקף
     until = datetime.fromisoformat(last["timestamp"]) + timedelta(minutes=minutes)
     return {"action": last["action"], "since": last["timestamp"], "until": _iso(until),
             "user_id": last["user_id"]}
@@ -84,15 +86,16 @@ def rules_may_act(conn, ac_id, now=None):
 
 
 def board_command_ended(conn, ac_ids, now):
-    """מתי נגמר התוקף של הפקודה מהלוח שנגמרה אחרונה במזגנים האלה (datetime), או None.
+    """מתי נגמר התוקף של ההדלקה מהלוח שנגמרה אחרונה במזגנים האלה (datetime), או None.
 
-    נחשבת רק פקודה שהיא עדיין הפעולה האחרונה ביומן של המזגן, כלומר אף כלל לא פעל עליו מאז.
+    נחשבת רק הדלקה שהיא עדיין הפעולה האחרונה ביומן של המזגן, כלומר אף כלל לא פעל עליו מאז.
+    כיבוי מהלוח שנגמר לא מתחיל את הספירה מחדש: אין מה לכבות.
     """
     minutes = valid_minutes(conn)
     ends = []
     for ac_id in ac_ids:
         command = _board_command(conn, ac_id, minutes)
-        if command is not None and _iso(now) >= command["until"]:
+        if command is not None and command["action"] == "on" and _iso(now) >= command["until"]:
             ends.append(datetime.fromisoformat(command["until"]))
     return max(ends, default=None)
 

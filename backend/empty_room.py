@@ -136,7 +136,7 @@ def run_empty_room(conn, room_id, timestamp):
     if _board_only(acs, free):
         return []
     since = max(since, grace_end)
-    board_end = board_command_ended(conn, [ac["id"] for ac in free], now)
+    board_end = board_command_ended(conn, [ac["id"] for ac in free if ac["running"]], now)
     if board_end is not None:
         since = max(since, board_end)  # הכלל מתחיל לספור מסוף התוקף של הפקודה מהלוח
     empty_min = (now - since).total_seconds() / 60
