@@ -23,12 +23,12 @@ from datetime import datetime, timedelta
 
 from alerts import CARETAKER, GRADE_SECRETARY, create_alert
 from api.settings import read_rule
+from board_command import rules_may_act
 from commands import send_command
 from computer_room_protection import acs_kept_on
 from room_state import room_state
 
 RULE = "BR-08"
-PANEL_RULE = "BR-11"
 STAYED = "stayed_after_lessons"
 NO_LESSON = "presence_no_lesson"
 
@@ -137,11 +137,7 @@ def _left_on_from_lesson(conn, ac_id, lesson_end, now):
         return False  # BR-17: השלט בכיתה גובר
     if last["timestamp"] >= _iso(lesson_end):
         return False  # הודלק אחרי השיעור: קירור מראש, הגנה על חדר מחשבים, פקודה מהלוח
-    if last["source"] == "dashboard":
-        valid = read_rule(conn, PANEL_RULE)["params"].get("valid_min", 60)
-        if datetime.fromisoformat(last["timestamp"]) + timedelta(minutes=valid) > now:
-            return False  # BR-11: פקודה מהלוח עדיין בתוקף
-    return True
+    return rules_may_act(conn, ac_id, now)  # BR-11: לא נוגעים בפקודה מהלוח שעדיין בתוקף
 
 
 def _already_handled(conn, ac_id, since):
