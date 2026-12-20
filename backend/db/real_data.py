@@ -179,6 +179,29 @@ def load_rooms(acs):
     return list(rooms.values())
 
 
+def planned_relays(acs, rooms):
+    """המזגנים שיקבלו קונטקטור עם ממסר ומדידת זרם (אישיו #11), לסימולציה על החדרים האמיתיים (#49).
+
+    בסקר עוד אין "שיטת שליטה", ולכן בבניין האמיתי כל מזגן הוא IR בלבד. כדי להראות בסימולטור את
+    מה שהמערכת תעשה כשהרכיבים יותקנו, data="real_planned" מניח את ההתקנה המתוכננת, כמו בנתוני הדמה:
+    - חדר מחשבים: כל המזגנים.
+    - כל חדר אחר: המזגן הראשי, ואם בסקר אף מזגן בחדר לא מסומן כראשי – הראשון (A).
+    מזגן שהסקר כבר אומר עליו "IR + ממסר" נשאר כזה. קובץ הסקר לא משתנה.
+    """
+    computer = {r["id"] for r in rooms if r["is_computer"]}
+    by_room = {}
+    for ac in acs:
+        by_room.setdefault(ac["room_id"], []).append(ac)
+    chosen = {ac["id"] for ac in acs if ac["control_method"] == "ir_relay"}
+    for room_id, room_acs in by_room.items():
+        if room_id in computer:
+            chosen |= {ac["id"] for ac in room_acs}
+            continue
+        mains = [ac for ac in room_acs if ac["is_main"] == 1]
+        chosen.add((mains or sorted(room_acs, key=lambda a: a["id"]))[0]["id"])
+    return chosen
+
+
 def xlsx_to_csv(xlsx_path=XLSX_PATH, csv_path=CSV_PATH):
     """Copy the Excel table to the CSV that the seed reads."""
     import openpyxl  # only needed here
