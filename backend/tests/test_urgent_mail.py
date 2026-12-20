@@ -5,6 +5,7 @@
 
 import os
 import shutil
+import smtplib
 import tempfile
 import unittest
 from datetime import datetime
@@ -33,6 +34,7 @@ class FakeSMTP:
     connections = []
     sent = []
     fail = None
+    refused = set()
 
     def __init__(self, host, port, timeout=None, context=None):
         if FakeSMTP.fail:
@@ -53,6 +55,8 @@ class FakeSMTP:
         self.user = (user, password)
 
     def send_message(self, msg):
+        if msg["To"] in FakeSMTP.refused:
+            raise smtplib.SMTPRecipientsRefused({msg["To"]: (550, b"no such user")})
         FakeSMTP.sent.append(msg)
 
 
@@ -66,7 +70,7 @@ class TestUrgentMail(unittest.TestCase):
         self.path, _ = seed(Path(self.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         self.old_db = os.environ.get("AKLIMA_DB")
         os.environ["AKLIMA_DB"] = str(self.path)
-        FakeSMTP.connections, FakeSMTP.sent, FakeSMTP.fail = [], [], None
+        FakeSMTP.connections, FakeSMTP.sent, FakeSMTP.fail, FakeSMTP.refused = [], [], None, set()
         patches = [
             mock.patch.dict(os.environ, MAIL_ENV),
             # ה-.env של המפתחת לא משפיע על הבדיקות
@@ -148,6 +152,13 @@ class TestUrgentMail(unittest.TestCase):
             ids = self.alert("fault_suspect")
         self.assertEqual(len(ids), 2)
         self.assertIn("was not sent", logs.output[0])
+
+    def test_refused_address_does_not_stop_the_others(self):
+        FakeSMTP.refused = {"caretaker@school.test"}
+        with self.assertLogs("uvicorn.error", level="WARNING") as logs:
+            self.alert("fault_suspect")
+        self.assertEqual(self.recipients(), ["secretary.h@school.test"])
+        self.assertIn("caretaker@school.test", logs.output[0])
 
     def test_mail_off_sends_nothing_and_logs_nothing(self):
         with mock.patch.dict(os.environ, {"AKLIMA_MAIL": "off"}):

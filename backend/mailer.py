@@ -78,7 +78,11 @@ def _deliver(config, messages):
             if config["user"]:
                 server.login(config["user"], config["password"] or "")
             for msg in messages:
-                server.send_message(msg)
+                # כתובת אחת שנדחית לא עוצרת את המייל לשאר הנמענות
+                try:
+                    server.send_message(msg)
+                except smtplib.SMTPRecipientsRefused as error:
+                    log.warning("mail: urgent alert was not sent to %s: %s", msg["To"], error)
     except (OSError, smtplib.SMTPException) as error:
         log.warning("mail: urgent alert was not sent to %s: %s",
                     ", ".join(m["To"] for m in messages), error)
