@@ -243,6 +243,14 @@ def _dump(rows=30):
         print(i, " | ".join(str(c) for c in row))
 
 
+def _save(path="sheet_raw.json"):
+    """כל הגיליון לקובץ JSON (לא עולה ל-Git), כדי לבדוק את המבנה בלי עברית הפוכה בטרמינל."""
+    spreadsheet_id, gid = _require_config()
+    values = fetch_values(spreadsheet_id, gid)
+    (BACKEND_DIR / path).write_text(json.dumps(values, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"נשמרו {len(values)} שורות ב-{path}")
+
+
 def _preview():
     spreadsheet_id, gid = _require_config()
     today = date.today().isoformat()
@@ -266,10 +274,12 @@ def main(argv=None):
             login()
         elif command == "dump":
             _dump()
+        elif command == "save":
+            _save()
         elif command == "preview":
             _preview()
         else:
-            print("python -m google_timetable login | dump | preview")
+            print("python -m google_timetable login | dump | save | preview")
     except TimetableUnavailable as e:
         sys.exit(f"שגיאה: {e}")
 
