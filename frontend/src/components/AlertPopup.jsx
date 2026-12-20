@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { UrgentBadge, alertLabel, playAlertSound, useAlerts } from "../alerts.jsx";
+import { UrgentBadge, alertLabel, isUrgentType, playAlertSound, useAlerts } from "../alerts.jsx";
 
 function formatLeft(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -28,7 +28,8 @@ function Countdown({ alert }) {
 }
 
 export default function AlertPopup() {
-  const { popups, closePopup, respond } = useAlerts();
+  const { popups: allPopups, closePopup, respond } = useAlerts();
+  const popups = allPopups.filter(isUrgentType);
   // התראה דחופה (#46) מוצגת לפני כל השאר
   const alert = popups.find((a) => a.is_urgent) ?? popups[0];
   const [busy, setBusy] = useState(false);
