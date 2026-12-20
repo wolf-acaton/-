@@ -2,6 +2,7 @@ import http.client
 import json
 import logging
 import os
+import secrets
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -60,7 +61,9 @@ def room_command_url(conn, ac_id):
 def transmit(payload, url):
     """שולחת פקודה ללוח, חתומה במפתח הפקודות של החדר (#115). payload: RoomPayload."""
     log = logging.getLogger("uvicorn.error")
-    data = json.dumps(payload).encode("utf-8")
+    # nonce: שתי פקודות זהות באותה שנייה (שליחה חוזרת וכיבוי הלילה) מקבלות חתימות שונות,
+    # אחרת הלוח חושב שהשנייה היא הקלטה של הראשונה ודוחה אותה. הלוח מתעלם מהשדה עצמו.
+    data = json.dumps({**payload, "nonce": secrets.token_hex(8)}).encode("utf-8")
     try:
         signed = signed_headers(command_key(payload.room_id), data)
     except MissingSecret as e:

@@ -1,5 +1,6 @@
 """השרת חותם על כל פקודה שהוא שולח ללוח (#115). כאן נשלחות פקודות אמיתיות ללוח מדומה."""
 
+import json
 import os
 import shutil
 import tempfile
@@ -79,9 +80,20 @@ class TestCommandSigning(unittest.TestCase):
             with mock.patch("time.time", return_value=time.time() + 300):
                 self.assertEqual([r for _, r in commands.verify_commands(conn, "101", stamp)], ["resent"])
         (first, t1, _), (second, t2, given) = self.received
-        self.assertEqual(first, second)
+        first, resent = json.loads(first), json.loads(second)
+        self.assertNotEqual(first.pop("nonce"), resent.pop("nonce"))
+        self.assertEqual(first, resent)
         self.assertGreaterEqual(int(t2) - int(t1), 300)
         self.assertEqual(given, signature(command_key("101"), t2, second))
+
+    def test_two_equal_commands_in_the_same_second_are_not_a_recording(self):
+        """למשל שליחה חוזרת של כיבוי וגם כיבוי הלילה, באותה קריאה. הלוח דוחה חתימה שכבר ראה."""
+        with mock.patch("time.time", return_value=time.time()):
+            self.send("101-A", "off")
+            self.send("101-A", "off")
+        (_, t1, signature1), (_, t2, signature2) = self.received
+        self.assertEqual(t1, t2)
+        self.assertNotEqual(signature1, signature2)
 
     def test_command_key_is_not_the_key_sent_with_the_readings(self):
         self.assertNotEqual(command_key("101"), device_key("101"))
