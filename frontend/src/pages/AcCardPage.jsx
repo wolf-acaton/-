@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiPost, apiPut } from "../api.js";
 import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
+import { Icon } from "../components/Icons.jsx";
 import { Mark } from "../components/RoomCard.jsx";
 import { formatTime } from "./FaultsPage.jsx";
 import "./FaultsPage.css"; // הצבעים של סטטוס התקלה
@@ -66,11 +67,11 @@ function TagSearch({ acs }) {
   return (
     <form className="ac-search" onSubmit={go}>
       <label>
-        חיפוש לפי תג:{" "}
+        <span className="visually-hidden">חיפוש לפי תג</span>
         <input
           list="ac-tags"
           value={text}
-          placeholder="AC-101-1"
+          placeholder="AC-101-1 / 101"
           dir="ltr"
           onChange={(e) => {
             setText(e.target.value);
@@ -83,7 +84,7 @@ function TagSearch({ acs }) {
           <option key={ac.tag} value={ac.tag} />
         ))}
       </datalist>
-      <button type="submit">פתיחת כרטיס</button>
+      <button type="submit" className="sm">פתיחה</button>
       {message && (
         <span className="error" role="alert">
           {message}
@@ -202,22 +203,13 @@ function EditCard({ card, onSaved, onCancel }) {
   );
 }
 
-function AddAc() {
+function AddAc({ onClose }) {
   const navigate = useNavigate();
   const { data: rooms } = useLoad("/api/rooms");
-  const [open, setOpen] = useState(false);
   const [roomId, setRoomId] = useState("");
   const [tag, setTag] = useState("");
   const [form, setForm] = useState(() => toForm(null));
   const [state, setState] = useState({ saving: false, error: "" });
-
-  if (!open) {
-    return (
-      <button type="button" className="ac-add-open" onClick={() => setOpen(true)}>
-        + הוספת מזגן חדש
-      </button>
-    );
-  }
 
   async function add(event) {
     event.preventDefault();
@@ -233,7 +225,7 @@ function AddAc() {
   }
 
   return (
-    <form className="ac-edit" onSubmit={add}>
+    <form className="ac-edit ac-add-card" onSubmit={add}>
       <h2>מזגן חדש</h2>
       <div className="ac-form-grid">
         <label>
@@ -262,7 +254,7 @@ function AddAc() {
         <button type="submit" disabled={state.saving || !roomId}>
           {state.saving ? "מוסיפה..." : "הוספה"}
         </button>
-        <button type="button" onClick={() => setOpen(false)} disabled={state.saving}>
+        <button type="button" onClick={onClose} disabled={state.saving}>
           ביטול
         </button>
       </div>
@@ -497,54 +489,158 @@ function OtherAcsInRoom({ card, acs }) {
   );
 }
 
-function AcList({ acs }) {
+const AC_STATUS = {
+  ok: { label: "תקין", tone: "ok" },
+  suspect: { label: "חשד לתקלה", tone: "suspect" },
+  faulty: { label: "תקול", tone: "faulty" },
+};
+
+// המזגנים מקובצים לפי חדר, והחדרים לפי קומה
+function byRoom(acs) {
+  const rooms = new Map();
+  for (const ac of acs) {
+    if (!rooms.has(ac.room_id)) rooms.set(ac.room_id, { id: ac.room_id, floor: ac.floor, acs: [] });
+    rooms.get(ac.room_id).acs.push(ac);
+  }
+  return [...rooms.values()];
+}
+
+function RoomAcs({ room, open, onToggle }) {
+  const faulty = room.acs.filter((ac) => ac.status === "faulty").length;
+  const suspect = room.acs.filter((ac) => ac.status === "suspect").length;
+  const tone = faulty ? "faulty" : suspect ? "suspect" : "ok";
+  const count = room.acs.length === 1 ? "מזגן אחד" : `${room.acs.length} מזגנים`;
+
   return (
-    <table className="journal">
-      <thead>
-        <tr>
-          <th>תג</th>
-          <th>חדר</th>
-          <th>ראשי או משני</th>
-          <th>מצב</th>
-        </tr>
-      </thead>
-      <tbody>
-        {acs.map((ac) => (
-          <tr key={ac.tag}>
-            <td>
-              <Link to={`/ac/${encodeURIComponent(ac.tag)}`}>
-                <bdi>{ac.tag}</bdi>
-              </Link>
-            </td>
-            <td>{ac.room_id}</td>
-            <td>{ac.is_main ? "ראשי" : "משני"}</td>
-            <td>{ac.status === "ok" ? "תקין" : <Mark type={ac.status} />}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className={`ac-room ac-room-${tone} ${open ? "is-open" : ""}`}>
+      <button type="button" className="ac-room-head" aria-expanded={open} onClick={onToggle}>
+        <span>
+          <span className="ac-room-name">חדר {room.id}</span>
+          <span className="ac-room-count">
+            {count}
+            {faulty > 0 && <span className="ac-room-flag ac-flag-faulty"> · תקלה</span>}
+            {!faulty && suspect > 0 && <span className="ac-room-flag ac-flag-suspect"> · חשד</span>}
+          </span>
+        </span>
+        <span className="ac-room-dots" aria-hidden="true">
+          {room.acs.map((ac) => (
+            <i key={ac.tag} className={`ac-dot ac-dot-${ac.status}`} />
+          ))}
+        </span>
+      </button>
+      {open && (
+        <ul className="ac-room-list">
+          {room.acs.map((ac) => {
+            const status = AC_STATUS[ac.status] ?? AC_STATUS.ok;
+            return (
+              <li key={ac.tag}>
+                <Link to={`/ac/${encodeURIComponent(ac.tag)}`}>
+                  <span className="ac-row-tag">
+                    <bdi dir="ltr">{ac.tag}</bdi>
+                    {ac.is_main && <span className="ac-row-role">ראשי</span>}
+                  </span>
+                  <span className={`ac-row-status ac-status-${status.tone}`}>
+                    <i className={`ac-dot ac-dot-${ac.status}`} />
+                    {status.label}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
+}
+
+function AcList({ acs }) {
+  const rooms = byRoom(acs);
+  const floors = [...new Set(rooms.map((room) => room.floor))].sort((a, b) => a - b);
+  const [floor, setFloor] = useState(floors[0]);
+  const [openRooms, setOpenRooms] = useState(() => new Set());
+  const shown = rooms.filter((room) => room.floor === (floors.includes(floor) ? floor : floors[0]));
+
+  function toggle(id) {
+    setOpenRooms((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <>
+      <div className="chips ac-floors" role="group" aria-label="קומה">
+        {floors.map((f) => (
+          <button
+            key={f}
+            type="button"
+            className={f === floor ? "on" : undefined}
+            aria-pressed={f === floor}
+            onClick={() => setFloor(f)}
+          >
+            קומה {f}
+          </button>
+        ))}
+      </div>
+      <div className="ac-rooms">
+        {shown.map((room) => (
+          <RoomAcs key={room.id} room={room} open={openRooms.has(room.id)} onToggle={() => toggle(room.id)} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function listSummary(acs) {
+  if (!acs) return "";
+  const parts = [`${acs.length} מזגנים`];
+  const faulty = acs.filter((ac) => ac.status === "faulty").length;
+  const suspect = acs.filter((ac) => ac.status === "suspect").length;
+  if (faulty) parts.push(`${faulty} תקולים`);
+  if (suspect) parts.push(suspect === 1 ? "אחד בחשד" : `${suspect} בחשד`);
+  return parts.join(" · ");
 }
 
 export default function AcCardPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const { data: acs, error } = useLoad("/api/acs", id);
+  const [adding, setAdding] = useState(false);
+  const canAdd = user?.role === "caretaker";
+
+  if (id) {
+    return (
+      <div className="ac-page">
+        <Link to="/ac">כל המזגנים</Link>
+        <TagSearch acs={acs} />
+        <Card key={id} tag={id} acs={acs} />
+      </div>
+    );
+  }
 
   return (
     <div className="ac-page">
-      {id ? <Link to="/ac">כל המזגנים</Link> : <h1>כרטיסי מזגנים</h1>}
-      <TagSearch acs={acs} />
-      {id ? (
-        <Card key={id} tag={id} acs={acs} />
-      ) : (
-        <>
-          {user?.role === "caretaker" && <AddAc />}
-          {error && <p className="error">{errorText(error)}</p>}
-          {acs?.length === 0 && <p>אין מזגנים</p>}
-          {acs?.length > 0 && <AcList acs={acs} />}
-        </>
-      )}
+      <div className="page-head">
+        <div>
+          <h1>כרטיסי מזגנים</h1>
+          <p>{listSummary(acs)}</p>
+        </div>
+        <div className="ac-head-tools">
+          <TagSearch acs={acs} />
+          {canAdd && !adding && (
+            <button type="button" className="primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={16} />
+              מזגן חדש
+            </button>
+          )}
+        </div>
+      </div>
+      {adding && <AddAc onClose={() => setAdding(false)} />}
+      {error && <p className="error">{errorText(error)}</p>}
+      {acs?.length === 0 && <p>אין מזגנים</p>}
+      {acs?.length > 0 && <AcList acs={acs} />}
     </div>
   );
 }
