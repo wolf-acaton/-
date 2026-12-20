@@ -12,3 +12,7 @@ dist/
 Thumbs.db
 .vite/
 backend/demo_schedule.json
+
+# Google Sheets (#9): הקובץ מ-Google Cloud והטוקן של החשבון. לעולם לא ל-Git.
+backend/google_client.json
+backend/google_token.json

@@ -1,0 +1,265 @@
+"""מערכת השעות האמיתית מ-Google Sheets (אישיו #9) – בינתיים רק לחדרי המחשבים.
+
+השרת קורא את הגיליון בעצמו, דרך החשבון energy@wolf.org.il (OAuth, הרשאת קריאה בלבד).
+בגיליון לא משנים כלום: לחשבון יש כבר הרשאת צפייה, והשרת נכנס בשמו.
+
+הפעלה (פעם אחת, מתיקיית backend – ההסבר המלא ב-README, "מערכת השעות מ-Google"):
+    1. שמים את קובץ ה-OAuth client שהורדנו מ-Google Cloud ב-backend/google_client.json
+    2. python -m google_timetable login   -> נפתח דפדפן, מתחברים עם energy@wolf.org.il ומאשרים
+       נוצר backend/google_token.json (לא עולה ל-Git!)
+    3. python -m google_timetable dump    -> מדפיס את הגיליון, לבדוק שהחיבור עובד
+    4. python -m google_timetable preview -> מה המערכת תקלוט היום לחדרי המחשבים
+    5. מגדירים AKLIMA_TIMETABLE_SHEET (הקישור לגיליון) ומריצים את השרת כרגיל
+
+משתני סביבה:
+(אפשר גם כשורות KEY=value ב-backend/.env, כמו המפתח של Gemini)
+    AKLIMA_TIMETABLE_SHEET   הקישור לגיליון (או רק המזהה שלו). בלי זה המקור הזה כבוי.
+    AKLIMA_GOOGLE_CLIENT     קובץ ה-OAuth client (ברירת מחדל: google_client.json)
+    AKLIMA_GOOGLE_TOKEN      קובץ הטוקן (ברירת מחדל: google_token.json)
+
+רק חדרי מחשבים: המקור מחזיר רק שיעורים של חדרים שמסומנים במסד is_computer_room,
+ומודיע לסנכרון (source.rooms) שהוא אחראי רק עליהם – השיעורים של שאר החדרים לא נגעים.
+"""
+
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+from assistant import setting
+from timetable import TimetableUnavailable
+
+BACKEND_DIR = Path(__file__).resolve().parent
+SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
+SHEET_URL = re.compile(r"/spreadsheets/d/([a-zA-Z0-9_-]+)(?:.*[#&?]gid=(\d+))?")
+
+
+# ---------- הגדרות ----------
+
+def sheet_config():
+    """(spreadsheet_id, gid או None), או None כשלא הוגדר גיליון."""
+    value = (setting("AKLIMA_TIMETABLE_SHEET") or "").strip()  # משתנה סביבה או backend/.env
+    if not value:
+        return None
+    match = SHEET_URL.search(value)
+    if match:
+        return match.group(1), (int(match.group(2)) if match.group(2) else None)
+    return value, None  # רק המזהה
+
+
+def _path(env, default):
+    path = Path(setting(env) or default)
+    return path if path.is_absolute() else BACKEND_DIR / path
+
+
+def client_path():
+    return _path("AKLIMA_GOOGLE_CLIENT", "google_client.json")
+
+
+def token_path():
+    return _path("AKLIMA_GOOGLE_TOKEN", "google_token.json")
+
+
+# ---------- התחברות ----------
+
+def login():
+    """פעם אחת: חלון התחברות של Google, ושמירת הטוקן."""
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    if not client_path().exists():
+        sys.exit(f"לא מצאתי את {client_path().name}. מורידים אותו מ-Google Cloud (ראו README) ושמים ב-backend.")
+    flow = InstalledAppFlow.from_client_secrets_file(str(client_path()), SCOPES)
+    creds = flow.run_local_server(port=0, login_hint="energy@wolf.org.il",
+                                  authorization_prompt_message="נפתח דפדפן. אם לא, פתחי את הקישור: {url}",
+                                  success_message="אקלימה מחוברת לגיליון. אפשר לסגור את החלון.")
+    token_path().write_text(creds.to_json(), encoding="utf-8")
+    print(f"מחוברת. הטוקן נשמר ב-{token_path().name} (לא להעלות ל-Git).")
+
+
+def _credentials():
+    from google.auth.exceptions import RefreshError
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    if not token_path().exists():
+        raise TimetableUnavailable("אין חיבור ל-Google (חסר google_token.json – להריץ python -m google_timetable login)")
+    try:
+        creds = Credentials.from_authorized_user_file(str(token_path()), SCOPES)
+    except ValueError as e:
+        raise TimetableUnavailable(f"קובץ הטוקן לא תקין: {e}") from None
+    if not creds.valid:
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            raise TimetableUnavailable("החיבור ל-Google בוטל או פג – להריץ שוב python -m google_timetable login") from None
+        token_path().write_text(creds.to_json(), encoding="utf-8")
+    return creds
+
+
+# ---------- קריאת הגיליון ----------
+
+def fetch_values(spreadsheet_id, gid=None):
+    """כל התאים של הלשונית (לפי gid, או הראשונה) כרשימת שורות של טקסט."""
+    from google.auth.transport.requests import AuthorizedSession
+
+    session = AuthorizedSession(_credentials())
+    try:
+        meta = session.get(f"{SHEETS_API}/{spreadsheet_id}",
+                           params={"fields": "sheets.properties(sheetId,title)"}, timeout=20)
+        if meta.status_code in (403, 404):
+            raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
+        meta.raise_for_status()
+        sheets = [s["properties"] for s in meta.json().get("sheets", [])]
+        tab = next((s for s in sheets if gid is None or s["sheetId"] == gid), None)
+        if tab is None:
+            raise TimetableUnavailable(f"אין בגיליון לשונית עם gid={gid}")
+        title = tab["title"].replace("'", "''")
+        resp = session.get(f"{SHEETS_API}/{spreadsheet_id}/values/'{title}'",
+                           params={"valueRenderOption": "FORMATTED_VALUE"}, timeout=20)
+        resp.raise_for_status()
+    except TimetableUnavailable:
+        raise
+    except Exception as e:  # אין אינטרנט, Google לא עונה...
+        raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
+    return resp.json().get("values", [])
+
+
+# ---------- מהגיליון לשיעורים ----------
+# TODO: להתאים למבנה האמיתי של הגיליון אחרי ש"dump" יראה אותו.
+# כרגע: טבלה עם שורת כותרות שיש בה לפחות חדר, שעת התחלה ושעת סיום.
+
+HEADERS = {
+    "room": ("חדר", "כיתה", "מיקום"),
+    "start": ("התחלה", "משעה", "שעת התחלה", "מ-"),
+    "end": ("סיום", "עד שעה", "שעת סיום", "עד"),
+    "date": ("תאריך",),
+    "subject": ("מקצוע", "שיעור", "נושא"),
+    "cancelled": ("בוטל", "ביטול", "סטטוס"),
+}
+CANCEL_WORDS = ("בוטל", "ביטול", "כן", "v", "✓", "true")
+DATE_PATTERN = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})")
+
+
+def _find_headers(values):
+    """(מספר שורת הכותרות, {שדה: עמודה})."""
+    for i, row in enumerate(values[:15]):
+        cells = [str(c).strip() for c in row]
+        cols = {}
+        for field, names in HEADERS.items():
+            for j, cell in enumerate(cells):
+                if j not in cols.values() and any(cell == n or cell.startswith(n) for n in names):
+                    cols[field] = j
+                    break
+        if {"room", "start", "end"} <= cols.keys():
+            return i, cols
+    raise TimetableUnavailable("לא מצאתי בגיליון שורת כותרות עם חדר, שעת התחלה ושעת סיום")
+
+
+def _parse_date(text):
+    text = str(text).strip()
+    if not text:
+        return None
+    match = DATE_PATTERN.search(text)
+    if not match:
+        return text  # כבר YYYY-MM-DD, או משהו שהסנכרון ידלג עליו
+    d, m, y = (int(g) for g in match.groups())
+    y += 2000 if y < 100 else 0
+    try:
+        return date(y, m, d).isoformat()
+    except ValueError:
+        return text
+
+
+def parse_values(values):
+    """שורות הגיליון -> שיעורים במבנה של timetable.py ({"room", "start", "end", ...})."""
+    header, cols = _find_headers(values)
+
+    def cell(row, field):
+        j = cols.get(field)
+        return str(row[j]).strip() if j is not None and j < len(row) else ""
+
+    lessons = []
+    for row in values[header + 1:]:
+        if not any(str(c).strip() for c in row):
+            continue
+        lesson = {"room": cell(row, "room"), "start": cell(row, "start"), "end": cell(row, "end"),
+                  "subject": cell(row, "subject") or None,
+                  "cancelled": cell(row, "cancelled").lower() in CANCEL_WORDS}
+        day = _parse_date(cell(row, "date"))
+        if day:
+            lesson["date"] = day
+        lessons.append(lesson)
+    return lessons
+
+
+# ---------- המקור ----------
+
+def computer_rooms():
+    from db.database import connect
+    with connect() as conn:
+        return {r["id"] for r in conn.execute("SELECT id FROM rooms WHERE is_computer_room = 1")}
+
+
+def sheet_source(spreadsheet_id, gid=None, fetch=fetch_values, rooms=computer_rooms):
+    """מקור לסנכרון: מחזיר רק את השיעורים של חדרי המחשבים."""
+
+    def source(day):
+        scope = rooms()
+        lessons = parse_values(fetch(spreadsheet_id, gid))
+        source.rooms = scope  # הסנכרון לא נוגע בחדרים אחרים
+        return [l for l in lessons if l["room"] in scope]
+
+    source.rooms = None
+    return source
+
+
+def default_sheet_source():
+    config = sheet_config()
+    return sheet_source(*config) if config else None
+
+
+# ---------- כלים לשורת הפקודה ----------
+
+def _dump(rows=30):
+    spreadsheet_id, gid = _require_config()
+    values = fetch_values(spreadsheet_id, gid)
+    print(f"{len(values)} שורות. {min(rows, len(values))} הראשונות:")
+    for i, row in enumerate(values[:rows], 1):
+        print(i, " | ".join(str(c) for c in row))
+
+
+def _preview():
+    spreadsheet_id, gid = _require_config()
+    today = date.today().isoformat()
+    lessons = sheet_source(spreadsheet_id, gid)(today)
+    lessons = [l for l in lessons if l.get("date") in (None, today)]
+    print(json.dumps(lessons, ensure_ascii=False, indent=1))
+    print(f"{len(lessons)} שיעורים בחדרי המחשבים להיום ({today}).")
+
+
+def _require_config():
+    config = sheet_config()
+    if not config:
+        sys.exit("קודם מגדירים AKLIMA_TIMETABLE_SHEET עם הקישור לגיליון.")
+    return config
+
+
+def main(argv=None):
+    command = (argv or sys.argv[1:] or ["help"])[0]
+    try:
+        if command == "login":
+            login()
+        elif command == "dump":
+            _dump()
+        elif command == "preview":
+            _preview()
+        else:
+            print("python -m google_timetable login | dump | preview")
+    except TimetableUnavailable as e:
+        sys.exit(f"שגיאה: {e}")
+
+
+if __name__ == "__main__":
+    main()
