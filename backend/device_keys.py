@@ -34,7 +34,8 @@ def device_key(room_id, secret=None):
 
 def key_matches(room_id, key):
     try:
-        return hmac.compare_digest(device_key(room_id), key or "")
+        # בבייטים: compare_digest על מחרוזת עם תווים שאינם ASCII זורק TypeError (500 במקום 401)
+        return hmac.compare_digest(device_key(room_id).encode("utf-8"), (key or "").encode("utf-8"))
     except MissingSecret:
         return False  # בלי סוד אי אפשר לאמת אף מכשיר
 
