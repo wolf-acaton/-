@@ -3,7 +3,6 @@
 Run from the repo root:  python -m unittest discover -s hardware/room-node/tools -v
 """
 
-import importlib.util
 import json
 import os
 import sys
@@ -23,13 +22,8 @@ import command_auth  # noqa: E402
 from model import Simulation  # noqa: E402
 from relay_command import build_relay_command, send  # noqa: E402
 from send_command import build_command, send_command  # noqa: E402
+from rooms import load_backend_module  # noqa: E402
 from simulator import make_handler  # noqa: E402
-
-# The server's own code, loaded by its path so that the two folders do not mix
-_spec = importlib.util.spec_from_file_location(
-    "command_signature", os.path.join(HERE, "..", "..", "..", "backend", "command_signature.py"))
-server = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(server)
 
 KEYS = {"101": "test-key-101", "102": "test-key-102"}
 BODY = b'{"ac_id": "101-A", "action": "off"}'
@@ -40,35 +34,26 @@ EXPECTED = "6d3a88f38c95d46a87955420ea3d959acc82dabaf98c7c0d68284b3993b6b333"
 
 
 class TestSignature(unittest.TestCase):
-    def test_server_and_simulator_calculate_the_same_command_key(self):
+    """The expected values come from openssl: the ESP32 has its own code, and must get the same."""
+
+    def test_command_key(self):
         # printf 'command:101' | openssl dgst -sha256 -hmac test-secret
-        expected = "2b0e89f3028d77b856c6a90d7a72e902353d80ee62589286dec203a655cb3adb"
-        self.assertEqual(server.command_key("101", "test-secret"), expected)
-        self.assertEqual(command_auth.command_key("101", "test-secret"), expected)
-        self.assertNotEqual(server.command_key("102", "test-secret"), expected)
-        for secret in (None, ""):
-            with self.assertRaises(ValueError):
-                server.command_key("101", secret)
+        keys = load_backend_module("aklima_device_keys", "device_keys.py")
+        self.assertEqual(keys.command_key("101", "test-secret"), "2b0e89f3028d77b856c6a90d7a72e902353d80ee62589286dec203a655cb3adb")
 
-    def test_server_and_simulator_calculate_the_same(self):
-        expected = {"X-Aklima-Time": str(NOW), "X-Aklima-Signature": EXPECTED}
-        self.assertEqual(server.signed_headers("test-key-101", BODY, now=NOW), expected)
-        self.assertEqual(command_auth.signed_headers("test-key-101", BODY, now=NOW), expected)
-
-    def test_server_does_not_sign_without_a_key(self):
-        for key in (None, ""):
-            with self.assertRaises(ValueError):
-                server.signed_headers(key, BODY)
+    def test_signature(self):
+        self.assertEqual(command_auth.signed_headers("test-key-101", BODY, now=NOW),
+                         {"X-Aklima-Time": str(NOW), "X-Aklima-Signature": EXPECTED})
 
     def test_valid_for_one_minute(self):
-        headers = server.signed_headers("test-key-101", BODY, now=NOW)
+        headers = command_auth.signed_headers("test-key-101", BODY, now=NOW)
         for now in (NOW, NOW + 60, NOW - 60):
             self.assertIsNone(command_auth.command_error("test-key-101", headers, BODY, now=now))
         for now in (NOW + 61, NOW - 61):
             self.assertIn("too old", command_auth.command_error("test-key-101", headers, BODY, now=now))
 
     def test_strange_headers_are_refused(self):
-        good = server.signed_headers("test-key-101", BODY, now=NOW)
+        good = command_auth.signed_headers("test-key-101", BODY, now=NOW)
         for change in ({"X-Aklima-Time": ""}, {"X-Aklima-Time": "abc"}, {"X-Aklima-Time": "-5"},
                        {"X-Aklima-Time": "\u0661\u0662"}, {"X-Aklima-Time": "9" * 5000},
                        {"X-Aklima-Signature": ""}, {"X-Aklima-Signature": "\u05d0"}):
@@ -79,7 +64,7 @@ class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
     def setUp(self):
         self.sim = Simulation(datetime(2026, 6, 15, 9, 0), data="demo", seed=1)
         control = {"speed": 0, "paused": True, "quit": False}
-        handler = make_handler(self.sim, threading.Lock(), control, room_key=KEYS.get)
+        handler = make_handler(self.sim, threading.Lock(), control, KEYS.get)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.url = f"http://127.0.0.1:{self.http.server_address[1]}"
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
@@ -101,7 +86,7 @@ class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
 
     def test_command_from_the_server_is_done(self):
         data = json.dumps({"ac_id": "101-A", "action": "on"}).encode("utf-8")
-        self.assertEqual(self.post(data, server.signed_headers("test-key-101", data)), 200)
+        self.assertEqual(self.post(data, command_auth.signed_headers("test-key-101", data)), 200)
         self.assertTrue(self.ac.on)
 
     def test_not_signed(self):
@@ -111,19 +96,19 @@ class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
     def test_wrong_key_and_key_of_another_room(self):
         data = json.dumps({"ac_id": "101-A", "action": "on"}).encode("utf-8")
         for key in ("guess", "test-key-102"):
-            self.assertEqual(self.post(data, server.signed_headers(key, data)), 401)
+            self.assertEqual(self.post(data, command_auth.signed_headers(key, data)), 401)
         self.assertFalse(self.ac.on)
 
     def test_changed_command(self):
         """Somebody takes a real "off" and changes it to "on"."""
         real = json.dumps({"ac_id": "101-A", "action": "off"}).encode("utf-8")
         changed = json.dumps({"ac_id": "101-A", "action": "on"}).encode("utf-8")
-        self.assertEqual(self.post(changed, server.signed_headers("test-key-101", real)), 401)
+        self.assertEqual(self.post(changed, command_auth.signed_headers("test-key-101", real)), 401)
         self.assertFalse(self.ac.on)
 
     def test_recorded_command_sent_again_later(self):
         data = json.dumps({"ac_id": "101-A", "action": "on"}).encode("utf-8")
-        old = server.signed_headers("test-key-101", data, now=time.time() - 90)
+        old = command_auth.signed_headers("test-key-101", data, now=time.time() - 90)
         self.assertEqual(self.post(data, old), 401)
         renewed = {**old, "X-Aklima-Time": str(int(time.time()))}  # only the time was changed
         self.assertEqual(self.post(data, renewed), 401)
@@ -136,7 +121,7 @@ class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
     def test_room_without_a_key_and_unknown_ac(self):
         for ac_id in ("103-A", "999-Z", None, ["101-A"]):
             data = json.dumps({"ac_id": ac_id, "action": "on"}).encode("utf-8")
-            self.assertEqual(self.post(data, server.signed_headers("test-key-101", data)), 401)
+            self.assertEqual(self.post(data, command_auth.signed_headers("test-key-101", data)), 401)
         self.assertEqual(self.post(b'["not", "a", "command"]'), 401)
         self.assertFalse(self.sim.get_ac("103-A").on)
 

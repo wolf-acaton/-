@@ -56,7 +56,7 @@
 // (the same address and format as the simulator, hardware/simulator).
 #define COMMAND_PORT 8100
 // The command key of this room (issue #115): the controller obeys only commands signed with it.
-// Every room has its own key, calculated by the server. Empty = every command is refused.
+// Every room has its own key (python -m device_keys, like DEVICE_KEY). Empty = every command is refused.
 // It is NOT the key of the sensor readings: this one is never sent over the network.
 #define COMMAND_KEY ""
 // After a command, send a reading this many seconds later, so the server can see

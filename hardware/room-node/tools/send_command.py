@@ -9,6 +9,7 @@ so you can practise now with dummy data and later point it at the real board.
 
 --to   where the controller listens. Default: the simulator on this computer.
        For a real board use the IP it prints when it starts (or "command_url" in its messages).
+--key  the COMMAND_KEY of the room (in the folder backend: python -m device_keys). Without it: 401.
 
 Only the Python standard library is needed.
 """

@@ -124,6 +124,8 @@ python hardware/simulator/simulator.py --speed 0 --no-send --log day.jsonl ^
 | `POST /faults/clear` | `{"target": "101-A"}` | ביטול תקלות. בלי `target` מבטלים הכול |
 | `POST /console` | `{"command": "status 101"}` | כל פקודה מהטבלה של פקודות בזמן ריצה |
 
+`/command` דורש חתימה של השרת (#115), כמו הלוח האמיתי. פקודה לא חתומה, או סימולטור שהופעל בלי `AKLIMA_DEVICE_SECRET`: 401. לבדיקה ידנית: `cmd 101-A on` בחלון הסימולטור, או `send_command.py` עם `--key`.
+
 כמו משדר IR אמיתי, `/command` לא מחזיר אם המזגן באמת הגיב. השרת צריך לבדוק את זה בקריאות הבאות (סעיף 6.6 באפיון).
 
 ## קובץ מערכת שעות (לא חובה)

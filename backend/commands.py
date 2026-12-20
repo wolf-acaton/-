@@ -1,5 +1,6 @@
 import http.client
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -9,7 +10,9 @@ from contextvars import ContextVar
 from datetime import datetime
 
 from alerts import CARETAKER, create_alert
+from command_signature import signed_headers
 from decision_log import record_decision
+from device_keys import MissingSecret, command_key
 from fault_detection import SETPOINT_MARGIN, _mode_and_setpoint, command_attempts, on_command_failed
 from room_state import running_by_sensors
 from sensor_readings import current_time
@@ -33,6 +36,14 @@ class CommandError(ValueError):
     pass
 
 
+class RoomPayload(dict):
+    """גוף הפקודה, ולידו החדר שלה: transmit צריכה אותו כדי לבחור מפתח, והוא לא נשלח ללוח."""
+
+    def __init__(self, room_id, **fields):
+        super().__init__(**fields)
+        self.room_id = room_id
+
+
 def hardware_url():
     return os.environ.get("AKLIMA_HARDWARE_URL", DEFAULT_HARDWARE_URL)
 
@@ -47,14 +58,25 @@ def room_command_url(conn, ac_id):
 
 
 def transmit(payload, url):
+    """שולחת פקודה ללוח, חתומה במפתח הפקודות של החדר (#115). payload: RoomPayload."""
+    log = logging.getLogger("uvicorn.error")
     data = json.dumps(payload).encode("utf-8")
+    try:
+        signed = signed_headers(command_key(payload.room_id), data)
+    except MissingSecret as e:
+        log.warning("command to room %s was not sent: %s", payload.room_id, e)
+        return False
     req = urllib.request.Request(
         url + "/command", data=data, method="POST",
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **signed},
     )
     try:
         with urllib.request.urlopen(req, timeout=3):
             return True
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            log.warning("room %s refused a command (401): its COMMAND_KEY or its clock is wrong", payload.room_id)
+        return False
     except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
         # ValueError / InvalidURL: כתובת פגומה של לוח. מזגן אחד לא מקבל את הפקודה, והשאר כן
         return False
@@ -123,8 +145,8 @@ def _now(conn):
     return current_time(conn).isoformat(timespec="seconds")
 
 
-def _payload(command):
-    payload = {"ac_id": command["ac_id"]}
+def _payload(command, room_id):
+    payload = RoomPayload(room_id, ac_id=command["ac_id"])
     if command["channel"] == "relay":
         payload["action"] = "on" if command["action"] == "relay_on" else "off"
         payload["channel"] = "relay"
@@ -139,7 +161,7 @@ def _payload(command):
 
 def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=None,
                  setpoint=None, mode=None):
-    ac = conn.execute("SELECT id, can_remote_power FROM acs WHERE id = ?", (ac_id,)).fetchone()
+    ac = conn.execute("SELECT id, room_id, can_remote_power FROM acs WHERE id = ?", (ac_id,)).fetchone()
     if ac is None:
         raise CommandError(f"אין מזגן כזה: {ac_id}")
     if action in RELAY_ACTIONS:
@@ -173,7 +195,7 @@ def send_command(conn, ac_id, action, reason, source, rule_code=None, user_id=No
         (ac_id, action, channel, setpoint, mode, decision_id, sent_at, status),
     )
     command = conn.execute("SELECT * FROM commands WHERE id = ?", (cur.lastrowid,)).fetchone()
-    delivered = _dispatch(_payload(command), room_command_url(conn, ac_id))
+    delivered = _dispatch(_payload(command, ac["room_id"]), room_command_url(conn, ac_id))
     return {"command_id": command["id"], "channel": channel, "status": status, "delivered": delivered,
             "monitoring_only": False, "decision_id": decision_id}
 
@@ -282,7 +304,7 @@ def verify_commands(conn, room_id, timestamp):
         elif command["attempts"] < max_attempts:
             conn.execute("UPDATE commands SET attempts = attempts + 1, sent_at = ? WHERE id = ?",
                          (timestamp, command["id"]))
-            _dispatch(_payload(command), room_command_url(conn, command["ac_id"]))
+            _dispatch(_payload(command, room_id), room_command_url(conn, command["ac_id"]))
             results.append((command["id"], "resent"))
         else:
             _fail(conn, command, timestamp)

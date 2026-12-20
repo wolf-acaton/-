@@ -187,8 +187,8 @@ class Sender(threading.Thread):
 
 # ---------- HTTP API: the server talks to the "room controllers" here ----------
 
-def make_handler(sim, lock, control, room_key=None):
-    """room_key(room_id) -> the key of that room. With it, /command needs the server's signature (#115).
+def make_handler(sim, lock, control, room_key):
+    """room_key(room_id) -> the command key of that room, or None: then every command is refused (#115).
 
     /faults and /console only exist in the simulator (a real controller has no such thing), so they stay open.
     """
@@ -231,7 +231,7 @@ def make_handler(sim, lock, control, room_key=None):
             try:
                 with lock:
                     if self.path == "/command":
-                        error = signature_error(body, raw, self.headers) if room_key else None
+                        error = signature_error(body, raw, self.headers)
                         if error:
                             return self._reply(401, {"error": error})
                         result = sim.command(
@@ -344,10 +344,13 @@ def main(argv=None):
                     device_secret=args.device_secret)
     sender.start()
 
+    def room_key(room_id):
+        return sender.device_keys.command_key(room_id, args.device_secret) if args.device_secret else None
+
     http = None
     if args.port:
         try:
-            http = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(sim, lock, control))
+            http = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(sim, lock, control, room_key))
             threading.Thread(target=http.serve_forever, daemon=True).start()
         except OSError as e:
             print(f"[!] Cannot open port {args.port} ({e}). Commands over HTTP are off.")
@@ -357,6 +360,8 @@ def main(argv=None):
     print(f"  readings -> {'(not sent)' if args.no_send else args.server}")
     if http:
         print(f"  commands <- http://127.0.0.1:{args.port}  (POST /command, /faults, GET /state)")
+        if not args.device_secret:
+            print("  [!] no AKLIMA_DEVICE_SECRET: every command is refused (401)")
     if not args.no_console:
         print("  type 'help' for commands")
         threading.Thread(target=console_thread, args=(sim, lock, control), daemon=True).start()

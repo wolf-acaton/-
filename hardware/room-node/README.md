@@ -90,6 +90,7 @@ DS18B20 (מזגן B) ─┘
    - `SERVER_URL`: **כתובת ה־IP** של המחשב שמריץ את השרת. כותבים `ipconfig` בטרמינל באותו מחשב, למשל `http://192.168.1.20:8000/api/sensors/readings`. `localhost` לא עובד מהלוח.
    - `ROOM_ID`: מספר החדר, למשל `"101"`.
    - `DEVICE_KEY`: המפתח של החדר הזה (#114). במחשב שמריץ את השרת, בתיקייה `backend`: `python -m device_keys` (עם אותו `AKLIMA_DEVICE_SECRET` של השרת), ומעתיקים את הערך של החדר הזה בלבד. בלי מפתח נכון השרת עונה 401.
+   - `COMMAND_KEY`: מפתח הפקודות של החדר הזה (#115), מאותה שורה ב־`python -m device_keys`. בלי מפתח נכון הלוח דוחה את כל הפקודות.
 
 `config.h` נמצא ב־`.gitignore`, ולכן הסיסמה לא תעלה לגיטהאב.
 
@@ -214,13 +215,13 @@ ir 101-A off
 
 **מהמחשב, כמו שהשרת ישלח:**
 ```
-python hardware/room-node/tools/send_command.py 101-A on --to http://<IP של הלוח>:8100
+python hardware/room-node/tools/send_command.py 101-A on --to http://<IP של הלוח>:8100 --key <COMMAND_KEY>
 ```
 ה־IP של הלוח מודפס כשהוא עולה, ומופיע גם ב־`command_url` בהודעות שלו.
 
 **בלי לוח, על הסימולטור (עובד כבר עכשיו):** מריצים את הסימולטור, ובטרמינל שני:
 ```
-python hardware/room-node/tools/send_command.py 101-A on
+python hardware/room-node/tools/send_command.py 101-A on --key <COMMAND_KEY>
 ```
 בטרמינל של הסימולטור מופיע `server IR on: 101-A`. אחרי כמה דקות מדומות, בשרת הבדיקה, ליד 101-A יופיע `cold air, cooling`.
 
@@ -232,7 +233,7 @@ python hardware/room-node/tools/send_command.py 101-A on
 - המפתח נכתב ב־`config.h`, בשורה `COMMAND_KEY`. לכל חדר מפתח אחר. בלי מפתח הלוח דוחה כל פקודה.
 - זה לא המפתח של קריאות החיישנים (#114). מפתח הפקודות אף פעם לא נשלח ברשת, ולכן אי אפשר להעתיק אותו מה־WiFi.
 - לוח שלא יודע מה השעה דוחה כל פקודה, כי אי אפשר לדעת אם היא ישנה. גם אחרי `time 21:59` ב־Serial Monitor פקודות נדחות, עד שהשעון חוזר לשעה האמיתית.
-- ב־`send_command.py` וב־`relay_command.py` מוסיפים `--key <המפתח של החדר>`.
+- ב־`send_command.py` וב־`relay_command.py` מוסיפים `--key <ה־COMMAND_KEY של החדר>`. גם הסימולטור דורש את זה.
 - פקודות ב־Serial Monitor (`ir`, `relay`) לא צריכות חתימה: הן עובדות רק בכבל.
 
 ## ממסר ומדידת זרם (אישיו #11)
