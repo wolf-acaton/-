@@ -253,6 +253,7 @@ static bool sendReading() {
   http.setTimeout(5000);
   http.begin(SERVER_URL);
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Aklima-Key", DEVICE_KEY);  // #114: the server rejects a reading without this room's key
   int code = http.POST(body);
   bool ok = code >= 200 && code < 300;
   String answer = ok ? http.getString() : "";

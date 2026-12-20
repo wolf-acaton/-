@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 import commands
 from computer_room_protection import in_active_hours

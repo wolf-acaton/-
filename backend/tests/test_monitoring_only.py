@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 import commands
 from commands import send_command

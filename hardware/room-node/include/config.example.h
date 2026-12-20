@@ -11,6 +11,12 @@
 // use that computer's IP address on the same network (run `ipconfig` on it).
 #define SERVER_URL "http://192.168.1.20:8000/api/sensors/readings"
 
+// The key of this room (#114). Every reading carries it in the header X-Aklima-Key, and the server
+// rejects (401) a reading with no key or with the key of another room.
+// Get it from the computer that runs the server, in the folder backend:  python -m device_keys
+// (the server and this command must use the same AKLIMA_DEVICE_SECRET). Copy the line of THIS room only.
+#define DEVICE_KEY ""
+
 // ---------- This room ----------
 // Same ids as the simulator and the database: room "101", ACs "101-A" (main) and "101-B".
 #define ROOM_ID "101"

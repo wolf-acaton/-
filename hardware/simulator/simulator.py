@@ -12,6 +12,7 @@ See hardware/simulator/README.md for all the options.
 
 import argparse
 import json
+import os
 import queue
 import sys
 import threading
@@ -22,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from command_auth import command_error
 from model import READING_EVERY_MIN, SimError, Simulation, make_start
-from rooms import hhmm_to_min, load_schedule_file
+from rooms import hhmm_to_min, load_backend_module, load_schedule_file
 
 HELP = """Commands:
   status                     summary of the whole building
@@ -127,9 +128,11 @@ def _json_or_empty(data):
 class Sender(threading.Thread):
     """Sends readings in the background so a slow/missing server never stops the simulation."""
 
-    def __init__(self, url, log_file=None, enabled=True, on_answer=None):
+    def __init__(self, url, log_file=None, enabled=True, on_answer=None, device_secret=None):
         super().__init__(daemon=True)
         self.url = url
+        self.device_secret = device_secret  # each room's key is derived from it, like the server does (#114)
+        self.device_keys = load_backend_module("aklima_device_keys", "device_keys.py") if device_secret else None
         self.on_answer = on_answer  # on_answer(message, answer): the server answered one message
         self.enabled = enabled
         self.log_file = log_file
@@ -158,10 +161,10 @@ class Sender(threading.Thread):
         self.last_try = time.monotonic()
         for msg in batch:
             data = json.dumps(msg).encode("utf-8")
-            req = urllib.request.Request(
-                self.url, data=data, method="POST",
-                headers={"Content-Type": "application/json"},
-            )
+            headers = {"Content-Type": "application/json"}
+            if self.device_keys:
+                headers[self.device_keys.KEY_HEADER] = self.device_keys.device_key(msg["room_id"], self.device_secret)
+            req = urllib.request.Request(self.url, data=data, method="POST", headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=3) as res:
                     answer = res.read()
@@ -173,7 +176,8 @@ class Sender(threading.Thread):
                 self.failed_batches += 1
                 if self.server_ok is not False:
                     print(f"\n[!] Cannot send readings to {self.url}: {e}. "
-                          f"Will keep trying every 5 minutes.", flush=True)
+                          f"Will keep trying every 5 minutes. (401 = the server's and the simulator's "
+                          f"AKLIMA_DEVICE_SECRET differ or are missing)", flush=True)
                 self.server_ok = False
                 return
         if self.server_ok is False:
@@ -291,6 +295,9 @@ def main(argv=None):
     p.add_argument("--server", default="http://127.0.0.1:8000/api/sensors/readings",
                    help="where to POST the readings")
     p.add_argument("--no-send", action="store_true", help="do not send to the server")
+    p.add_argument("--device-secret", default=os.environ.get("AKLIMA_DEVICE_SECRET"),
+                   help="the server's AKLIMA_DEVICE_SECRET (default: that environment variable); "
+                        "each room sends the key the server derives from it")
     p.add_argument("--log", help="also save every reading to this file (JSON lines)")
     p.add_argument("--port", type=int, default=8100, help="port for commands from the server")
     p.add_argument("--start", default="07:00", help="simulated start time (HH:MM)")
@@ -333,7 +340,8 @@ def main(argv=None):
         with lock:
             sim.server_answered(msg, answer)
 
-    sender = Sender(args.server, log_file, enabled=not args.no_send, on_answer=on_answer)
+    sender = Sender(args.server, log_file, enabled=not args.no_send, on_answer=on_answer,
+                    device_secret=args.device_secret)
     sender.start()
 
     http = None
