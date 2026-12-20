@@ -80,7 +80,7 @@ def login():
 
 def _credentials():
     from google.auth.exceptions import RefreshError
-    from google.auth.transport.requests import Request
+    from google.auth.transport.urllib3 import Request
     from google.oauth2.credentials import Credentials
 
     if not token_path().exists():
@@ -91,7 +91,7 @@ def _credentials():
         raise TimetableUnavailable(f"קובץ הטוקן לא תקין: {e}") from None
     if not creds.valid:
         try:
-            creds.refresh(Request())
+            creds.refresh(Request(_http()))
         except RefreshError:
             raise TimetableUnavailable("החיבור ל-Google בוטל או פג – להריץ שוב python -m google_timetable login") from None
         token_path().write_text(creds.to_json(), encoding="utf-8")
@@ -100,30 +100,43 @@ def _credentials():
 
 # ---------- קריאת הגיליון ----------
 
+def _http():
+    """חיבור עם התעודות של Windows ובלי הבדיקה המחמירה של Python 3.13 – כמו במזג האוויר (#20).
+    בלי זה, סינון כמו נטפרי גורם ל-"CA cert does not include key usage extension"."""
+    import urllib3
+    from weather import _ssl_context
+    return urllib3.PoolManager(ssl_context=_ssl_context(), timeout=urllib3.Timeout(total=20))
+
+
+def _get_json(http, url, params):
+    from urllib.parse import urlencode
+    resp = http.request("GET", f"{url}?{urlencode(params)}")
+    if resp.status in (403, 404):
+        raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
+    if resp.status >= 400:
+        raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}")
+    return json.loads(resp.data.decode("utf-8"))
+
+
 def fetch_values(spreadsheet_id, gid=None):
     """כל התאים של הלשונית (לפי gid, או הראשונה) כרשימת שורות של טקסט."""
-    from google.auth.transport.requests import AuthorizedSession
+    from urllib.parse import quote
+    from google.auth.transport.urllib3 import AuthorizedHttp
 
-    session = AuthorizedSession(_credentials())
+    http = AuthorizedHttp(_credentials(), http=_http())
     try:
-        meta = session.get(f"{SHEETS_API}/{spreadsheet_id}",
-                           params={"fields": "sheets.properties(sheetId,title)"}, timeout=20)
-        if meta.status_code in (403, 404):
-            raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
-        meta.raise_for_status()
-        sheets = [s["properties"] for s in meta.json().get("sheets", [])]
+        meta = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}", {"fields": "sheets.properties(sheetId,title)"})
+        sheets = [s["properties"] for s in meta.get("sheets", [])]
         tab = next((s for s in sheets if gid is None or s["sheetId"] == gid), None)
         if tab is None:
             raise TimetableUnavailable(f"אין בגיליון לשונית עם gid={gid}")
-        title = tab["title"].replace("'", "''")
-        resp = session.get(f"{SHEETS_API}/{spreadsheet_id}/values/'{title}'",
-                           params={"valueRenderOption": "FORMATTED_VALUE"}, timeout=20)
-        resp.raise_for_status()
+        title = quote("'" + tab["title"].replace("'", "''") + "'", safe="")
+        data = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}/values/{title}", {"valueRenderOption": "FORMATTED_VALUE"})
     except TimetableUnavailable:
         raise
     except Exception as e:  # אין אינטרנט, Google לא עונה...
         raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
-    return resp.json().get("values", [])
+    return data.get("values", [])
 
 
 # ---------- מהגיליון לשיעורים ----------
