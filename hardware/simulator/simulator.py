@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from command_auth import command_error
 from model import READING_EVERY_MIN, SimError, Simulation, make_start
 from rooms import hhmm_to_min, load_schedule_file
 
@@ -182,7 +183,18 @@ class Sender(threading.Thread):
 
 # ---------- HTTP API: the server talks to the "room controllers" here ----------
 
-def make_handler(sim, lock, control):
+def make_handler(sim, lock, control, room_key=None):
+    """room_key(room_id) -> the key of that room. With it, /command needs the server's signature (#115).
+
+    /faults and /console only exist in the simulator (a real controller has no such thing), so they stay open.
+    """
+    def signature_error(body, raw, headers):
+        try:
+            room_id = sim.get_ac(str(body["ac_id"])).room_id
+        except (SimError, KeyError, TypeError):
+            return "unknown AC, so there is no key to check"
+        return command_error(room_key(room_id), headers, raw)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # keep the console clean
@@ -195,11 +207,8 @@ def make_handler(sim, lock, control):
             self.end_headers()
             self.wfile.write(data)
 
-        def _body(self):
-            length = int(self.headers.get("Content-Length") or 0)
-            if not length:
-                return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+        def _raw_body(self):
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
         def do_GET(self):
             with lock:
@@ -211,12 +220,16 @@ def make_handler(sim, lock, control):
 
         def do_POST(self):
             try:
-                body = self._body()
+                raw = self._raw_body()
+                body = json.loads(raw.decode("utf-8")) if raw else {}
             except (ValueError, UnicodeDecodeError):
                 return self._reply(400, {"error": "body must be JSON"})
             try:
                 with lock:
                     if self.path == "/command":
+                        error = signature_error(body, raw, self.headers) if room_key else None
+                        if error:
+                            return self._reply(401, {"error": error})
                         result = sim.command(
                             body["ac_id"], body["action"],
                             setpoint=body.get("setpoint"), mode=body.get("mode"),

@@ -15,9 +15,13 @@ Only the Python standard library is needed.
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "simulator"))
+from command_auth import signed_headers  # noqa: E402
 
 SIMULATOR = "http://127.0.0.1:8100"
 
@@ -34,12 +38,15 @@ def build_command(ac_id, action, setpoint=None, mode=None):
     return body
 
 
-def send_command(target, body, token=None, timeout=5):
+def send_command(target, body, token=None, timeout=5, key=None):
     """POST the command. Returns (status code, answer as dict)."""
     headers = {"Content-Type": "application/json"}
     if token:
         headers["X-Aklima-Token"] = token
-    req = urllib.request.Request(target.rstrip("/") + "/command", data=json.dumps(body).encode("utf-8"),
+    data = json.dumps(body).encode("utf-8")
+    if key:
+        headers.update(signed_headers(key, data))
+    req = urllib.request.Request(target.rstrip("/") + "/command", data=data,
                                  method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -56,11 +63,12 @@ def main(argv=None):
     p.add_argument("--mode", choices=["cool", "heat"])
     p.add_argument("--to", default=SIMULATOR, help=f"controller address (default: simulator, {SIMULATOR})")
     p.add_argument("--token", help="X-Aklima-Token, if COMMAND_TOKEN is set in config.h")
+    p.add_argument("--key", help="the key of the room: signs the command like the server does (#115)")
     args = p.parse_args(argv)
 
     body = build_command(args.ac_id, args.action, args.setpoint, args.mode)
     try:
-        code, answer = send_command(args.to, body, args.token)
+        code, answer = send_command(args.to, body, args.token, key=args.key)
     except (urllib.error.URLError, OSError) as e:
         print(f"Cannot reach {args.to}: {e}")
         print("Is the simulator / the board running? For a board, is it on the same network?")
