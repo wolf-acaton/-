@@ -20,7 +20,6 @@ from faults import (
     MAX_DESCRIPTION,
     MAX_NOTE,
     TRANSITIONS,
-    USER_ACTIONS,
     FaultError,
     FaultNotFound,
     FaultPermissionError,

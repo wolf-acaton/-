@@ -12,7 +12,7 @@
 
 from bisect import bisect_right
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 
 from api.settings import read_setting
 from decision_log import TURNS_OFF

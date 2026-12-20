@@ -94,11 +94,7 @@ with connect() as conn:
     rooms = conn.execute("SELECT * FROM rooms WHERE floor = ?", (1,)).fetchall()
 ```
 
-בדיקות: בתיקייה `backend` מריצים `python -m unittest discover -v`.
-
-**בדיקות אוטומטיות ב-GitHub** (`.github/workflows/tests.yml`): בכל PR ובכל דחיפה ל-main רצות כל בדיקות השרת,
-הסימולטור וכלי הלוח, ובניית המסכים (`npm ci` ו-`npm run build`). PR עם בדיקה שנכשלת מסומן באדום. לא ממזגים אותו
-עד שהוא ירוק. מה נכשל רואים בלשונית Actions.
+בדיקות: בתיקייה `backend` מריצים `python -m unittest discover -v`. כל הבדיקות וה-lint: ראו "בדיקות ו-lint לפני PR" בהמשך.
 
 **עדכון מסד אוטומטי** (`backend/db/upgrade.py`): השרת מוסיף בכל עלייה מה שחסר במסד הקיים: טבלאות, אינדקסים,
 עמודות, כללים, הגדרות ופרמטרים חדשים בכלל. שום דבר לא נמחק, וערכים שאב הבית שינה במסך נשארים. לכן אחרי
@@ -107,6 +103,31 @@ with connect() as conn:
 
 > כשמשימה מוסיפה טבלה, עמודה, כלל או הגדרה, מוסיפים אותם ל-`schema.sql` ול-`db/seed.py` כרגיל. העדכון לוקח משם.
 > עמודה חדשה חובה (NOT NULL) צריכה ערך ברירת מחדל (DEFAULT), אחרת אי אפשר להוסיף אותה למסד שכבר יש בו נתונים.
+
+## בדיקות ו-lint לפני PR (#131)
+
+את אותן בדיקות שרצות ב-GitHub אפשר (וכדאי) להריץ מקומית לפני שפותחים PR:
+
+| מה | איפה | פקודה |
+|---|---|---|
+| התקנת כלי הפיתוח (פעם אחת) | `backend` | `pip install -r requirements-dev.txt` |
+| lint לשרת (ruff) | `backend` | `ruff check .` (תיקון אוטומטי: `ruff check --fix .`) |
+| בדיקות השרת | `backend` | `python -m unittest discover -v` |
+| lint ללקוח (ESLint) | `frontend` | `npm run lint` |
+| בדיקות המסכים (Vitest) | `frontend` | `npm test` (במצב צפייה תוך כדי עבודה: `npx vitest`) |
+| בניית קוד הלוח | `hardware/room-node` | `pio run` (צריך `include/config.h`, אפשר להעתיק מ-`config.example.h`) |
+
+ההגדרות: `backend/pyproject.toml` (ruff) ו-`frontend/eslint.config.js` (ESLint). בדיקות המסכים יושבות ליד הקוד
+שהן בודקות, בקבצים `*.test.jsx`, ו-`frontend/src/test/fakeServer.js` מדמה את השרת כך שלא צריך שרת אמיתי.
+מסך שמשנה מה תפקיד רואה בתפריט (`navigation.js`) צריך לעדכן גם את `src/navigation.test.jsx`.
+
+**בדיקות אוטומטיות ב-GitHub** (`.github/workflows/tests.yml`): בכל PR ובכל דחיפה ל-main רצים שלושה jobs:
+- **backend:** ruff, בדיקות השרת, הסימולטור וכלי הלוח.
+- **frontend:** ESLint, בדיקות המסכים ובניית המסכים (`npm run build`).
+- **room-board:** בניית קוד הלוח עם PlatformIO (`pio run`), עם `config.example.h` במקום `config.h`.
+
+PR עם שגיאת lint, בדיקה שנכשלת או קוד לוח שלא מתקמפל מסומן באדום. לא ממזגים אותו עד שהוא ירוק. מה נכשל רואים
+בלשונית Actions.
 
 ## יומן החלטות ושעות עבודה
 

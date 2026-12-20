@@ -53,6 +53,8 @@ export default function AlertPopup() {
   useEffect(() => {
     if (alert) playAlertSound(alert.is_urgent);
     setError("");
+    // בכוונה רק לפי id: צליל ואיפוס שגיאה כשמגיעה התראה אחרת, לא בכל רענון של אותה התראה
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alert?.id]);
 
   if (!alert) return null;

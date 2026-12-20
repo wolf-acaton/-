@@ -67,7 +67,7 @@ class TimetableTestBase(unittest.TestCase):
                 "WHERE room_id = ? AND date = ? ORDER BY start_time", (room, day))]
 
     def active(self, room="101", day=DAY):
-        return [(l["start_time"], l["end_time"]) for l in self.lessons(room, day) if not l["is_cancelled"]]
+        return [(x["start_time"], x["end_time"]) for x in self.lessons(room, day) if not x["is_cancelled"]]
 
     def rows(self, sql, *params):
         with connect(self.path) as conn:

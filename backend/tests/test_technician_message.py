@@ -6,7 +6,7 @@ import unittest
 from datetime import date
 
 from db.database import connect
-from faults import FaultError, FaultNotFound, apply_action, create_fault, record_repair
+from faults import FaultError, FaultNotFound, create_fault, record_repair
 from technician_message import NOT_ENTERED, build_message, can_prepare_message, collect_facts
 from tests.test_faults import FaultsTestBase
 

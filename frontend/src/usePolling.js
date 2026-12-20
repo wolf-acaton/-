@@ -29,6 +29,8 @@ export function usePolling(path) {
     const timer = setInterval(reload, REFRESH_MS);
     return () => {
       clearInterval(timer);
+      // lastRequest הוא מונה ולא אלמנט ב-DOM: מקדמים אותו כדי שתשובה שתגיע אחרי היציאה תידחה
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       lastRequest.current++;
     };
   }, [reload]);
