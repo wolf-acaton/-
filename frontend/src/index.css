@@ -603,6 +603,15 @@ input[type="radio"] {
   padding: 8px 12px;
 }
 
+.add-fault-acs {
+  margin-bottom: 16px;
+}
+
+.add-fault-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
 .user-form {
   margin-top: 24px;
 }

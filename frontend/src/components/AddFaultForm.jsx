@@ -12,20 +12,60 @@ import { errorText, useSave } from "../useSave.js";
 const MAX_DESCRIPTION = 1000; // כמו בשרת (backend/faults.py)
 const EMPTY_FAULT = { ac_id: "", description: "" };
 
-function AcSelect({ rooms, value, onChange }) {
+// קודם בוחרים חדר (לפי קומות), ואז רק המזגנים של החדר מופיעים ככפתורים.
+// בחדר עם מזגן אחד הוא נבחר לבד. מספר החדר בתחילת השם, כדי שאפשר יהיה להקליד אותו ברשימה.
+function AcPicker({ rooms, value, onChange }) {
+  const [roomId, setRoomId] = useState(() => rooms.find((r) => r.acs.some((ac) => ac.id === value))?.id ?? "");
+  const withAcs = rooms.filter((room) => room.acs.length > 0);
+  const floors = [...new Set(withAcs.map((room) => room.floor))].sort((a, b) => a - b);
+  const room = withAcs.find((r) => r.id === roomId);
+
+  function pickRoom(id) {
+    setRoomId(id);
+    const picked = withAcs.find((r) => r.id === id);
+    onChange(picked?.acs.length === 1 ? picked.acs[0].id : "");
+  }
+
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">בחירת מזגן</option>
-      {rooms.map((room) => (
-        <optgroup key={room.id} label={`חדר ${room.id}`}>
-          {room.acs.map((ac) => (
-            <option key={ac.id} value={ac.id}>
-              {ac.tag}
-            </option>
+    <>
+      <label>
+        חדר
+        <select value={roomId} onChange={(e) => pickRoom(e.target.value)}>
+          <option value="">בחירת חדר</option>
+          {floors.map((floor) => (
+            <optgroup key={floor} label={`קומה ${floor}`}>
+              {withAcs
+                .filter((r) => r.floor === floor)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name ? `${r.id} · ${r.name}` : r.id}
+                  </option>
+                ))}
+            </optgroup>
           ))}
-        </optgroup>
-      ))}
-    </select>
+        </select>
+      </label>
+      {room && (
+        <div className="add-fault-acs">
+          <span className="add-fault-label">מזגן</span>
+          <div className="chips" role="group" aria-label="מזגן">
+            {room.acs.map((ac) => (
+              <button
+                key={ac.id}
+                type="button"
+                className={ac.id === value ? "on" : undefined}
+                aria-pressed={ac.id === value}
+                onClick={() => onChange(ac.id)}
+              >
+                <bdi dir="ltr">{ac.tag}</bdi>
+                {ac.is_main === true && " · ראשי"}
+                {ac.is_main === false && " · משני"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -69,10 +109,7 @@ function FaultForm({ onAdded }) {
     <form className="add-fault" onSubmit={submit}>
       <h2>הוספת תקלה</h2>
       <p>לדברים שחיישן לא רואה, כמו טפטוף, רעש או ריח.</p>
-      <label>
-        מזגן
-        <AcSelect rooms={rooms} value={draft.ac_id} onChange={(value) => change("ac_id", value)} />
-      </label>
+      <AcPicker rooms={rooms} value={draft.ac_id} onChange={(value) => change("ac_id", value)} />
       <label>
         מה ראית?
         <textarea rows={3} maxLength={MAX_DESCRIPTION} value={draft.description}
