@@ -275,6 +275,49 @@ function RulesTable({ rules, canEdit }) {
   );
 }
 
+// קירור מראש שלומד לבד (אישיו #103): לכל חדר, הזמן שהוא צריך מול הזמן הקבוע. נטען לבד, כדי שכשל לא יפיל את המסך.
+function PrecoolLearningTable() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    apiGet("/api/precool-learning").then(setData).catch((e) => setError(errorText(e)));
+  }, []);
+
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!data) return <p>טוענת...</p>;
+  const diffText = (diff) => (diff === null ? "—" : diff > 0 ? `+${diff}` : String(diff));
+  return (
+    <>
+      <p>
+        {data.enabled ? "הלמידה דולקת." : "הלמידה כבויה: כולם מתחילים לפי הזמן הקבוע."} חדר בלי מספיק היסטוריה
+        ממשיך לפי הזמן הקבוע. {data.precool_today ? "" : "אין קירור מראש היום, והקבוע הוא של יום חם (BR-02)."}
+      </p>
+      <table className="settings-table">
+        <thead>
+          <tr>
+            <th>חדר</th>
+            <th>פעמים שנלמדו</th>
+            <th>נלמד (דקות)</th>
+            <th>קבוע (דקות)</th>
+            <th>הפרש</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.rooms.map((r) => (
+            <tr key={r.room_id}>
+              <td>{r.name ? `${r.room_id} ${r.name}` : r.room_id}</td>
+              <td>{r.samples}</td>
+              <td>{r.learned_min ?? "אין מספיק היסטוריה"}</td>
+              <td>{r.fixed_min}</td>
+              <td>{diffText(r.diff_min)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 export default function SettingsPage() {
   const { user } = useAuth(); // הטוקן נשלח לבד דרך api.js
   const canEdit = user.role === "caretaker";
@@ -310,6 +353,8 @@ export default function SettingsPage() {
         חצות של אותו ערב.
       </p>
       <ExceptionsTable initial={data.exceptions} canEdit={canEdit} />
+      <h2>קירור מראש שלומד לבד – זמן לכל חדר</h2>
+      <PrecoolLearningTable />
       {PARTS.map(({ part, title }) => (
         <section key={part}>
           <h2>{title}</h2>

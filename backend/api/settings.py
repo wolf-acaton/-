@@ -40,6 +40,7 @@ SETTING_KINDS = {
     "evening_ends": "time",
     "kwh_price": "price",
     "monitoring_only": "flag",
+    "precool_learning": "flag",
 }
 
 
