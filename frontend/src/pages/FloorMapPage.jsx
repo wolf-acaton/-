@@ -49,23 +49,20 @@ function useFloors(rooms) {
   return floors;
 }
 
-// המונה החי (אישיו #31, FR-30): כמה ₪ לשעה עולים עכשיו מזגנים בחדרים ריקים, בכל הקומות שמותר לראות.
-function WasteMeter({ floors }) {
-  const sum = (key) => floors.reduce((total, floor) => total + floor[key], 0);
-  const acs = sum("acs_running_in_empty_rooms");
-  const withoutPower = sum("empty_rooms_acs_without_power");
+// המונה החי (אישיו #116): כמה המערכת חסכה היום, בכל הקומות שמותר לראות.
+// מזגן שלא הוזן לו הספק מחושב לפי ההספק המשוער מההגדרות, וכתוב כמה כאלה יש.
+function SavedMeter({ floors }) {
+  const sum = (key) => floors.reduce((total, floor) => total + floor.saved_today[key], 0);
+  const ils = sum("ils");
+  const hours = sum("hours");
+  const estimated = sum("acs_estimated");
+  const { monitoring, default_power_kw: defaultPower } = floors[0] ?? {};
+  const acs = (n) => (n === 1 ? "מזגן אחד" : `${n} מזגנים`);
   return (
-    <p className={acs > 0 ? "waste-meter wasting" : "waste-meter"}>
-      {acs > 0 ? (
-        <>
-          עכשיו מתבזבזים <strong>{formatIls(sum("empty_rooms_cost_per_hour"))} לשעה</strong> על{" "}
-          {acs === 1 ? "מזגן אחד שדולק בחדר ריק" : `${acs} מזגנים שדולקים בחדרים ריקים`}
-          {withoutPower > 0 &&
-            ` (ל-${withoutPower === 1 ? "מזגן אחד" : `${withoutPower} מזגנים`} מהם לא הוזן הספק, ולכן הם לא בסכום)`}
-        </>
-      ) : (
-        "אין עכשיו מזגנים דולקים בחדרים ריקים"
-      )}
+    <p className={hours > 0 ? "saved-meter saving" : "saved-meter"}>
+      {monitoring ? "היום המערכת הייתה חוסכת " : "היום המערכת חסכה "}
+      <strong>{formatIls(ils)}</strong> ({hours.toLocaleString("he-IL", { maximumFractionDigits: 1 })} שעות מזגן)
+      {estimated > 0 && ` (${acs(estimated)} לפי הספק משוער של ${defaultPower} kW)`}
     </p>
   );
 }
@@ -104,7 +101,7 @@ export default function FloorMapPage() {
       {loading && <p>טוענת...</p>}
       {selected && !loading && (
         <>
-          <WasteMeter floors={floors} />
+          <SavedMeter floors={floors} />
           {floors.length > 1 && (
             <div className="floor-tabs">
               {floors.map(({ floor }) => (

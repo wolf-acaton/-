@@ -39,6 +39,7 @@ SETTING_KINDS = {
     "night_reconnect_time": "time",
     "evening_ends": "time",
     "kwh_price": "price",
+    "default_power_kw": "price",
     "monitoring_only": "flag",
     "precool_learning": "flag",
 }

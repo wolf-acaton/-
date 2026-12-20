@@ -2,6 +2,7 @@
 
 1. שעות: כמה שעות מזגנים פעלו בחדרים ריקים ביום ממוצע בזמן "מעקב בלבד", פחות אותו ממוצע אחרי המעקב.
 2. שקלים: כל שעה כפול ההספק של אותו מזגן וכפול מחיר קוט"ש מההגדרות.
+   מזגן שלא הוזן לו הספק מחושב לפי ההספק המשוער מההגדרות (default_power_kw, #116).
 3. "מזגן אחד מספיק" (BR-09) בשורה נפרדת: זמן שבו המערכת כיבתה מזגן, והשני המשיך לבד עם בנות בחדר.
 
 הכול נמדד מקריאות החיישנים, ולכן נספר גם מזגן שהודלק בשלט. כדי שלא ייראה חיסכון שלא היה:
@@ -16,6 +17,7 @@ from datetime import date, datetime, time, timedelta
 from api.settings import read_setting
 from decision_log import TURNS_OFF
 from room_state import running_by_sensors
+from saved_today import ac_powers
 from sensor_readings import STALE_MINUTES, current_time
 
 ONE_AC_RULE = "BR-09"
@@ -156,7 +158,7 @@ def _side(measured, ac_ids):
 
 
 def _value(hours_by_ac, power, kwh_price):
-    kwh = sum(hours * (power[ac_id] or 0) for ac_id, hours in hours_by_ac.items())
+    kwh = sum(hours * power[ac_id] for ac_id, hours in hours_by_ac.items())
     return {"hours": round(sum(hours_by_ac.values()), 2), "kwh": round(kwh, 2), "ils": round(kwh * kwh_price, 2)}
 
 
@@ -169,7 +171,8 @@ def savings_report(conn):
     baseline_days, current_days, monitoring = _choose_days(conn, current_time(conn))
     before, _ = _measure(conn, baseline_days)
     after, one_ac_hours = _measure(conn, current_days)
-    power = {r["id"]: r["power_kw"] for r in conn.execute("SELECT id, power_kw FROM acs")}
+    powers = ac_powers(conn)  # מזגן בלי הספק: ההספק המשוער מההגדרות (#116)
+    power = {ac_id: kw for ac_id, (kw, _) in powers.items()}
     kwh_price = read_setting(conn, "kwh_price")
     compared = sorted(before.keys() & after.keys())
 
@@ -182,7 +185,8 @@ def savings_report(conn):
         "one_ac": None,
         "acs_total": len(power),
         "acs_compared": len(compared),
-        "acs_without_power": sum(1 for ac_id in compared if power[ac_id] is None),
+        "acs_estimated_power": sum(1 for ac_id in compared if powers[ac_id][1]),
+        "default_power_kw": read_setting(conn, "default_power_kw"),
     }
     if not compared:
         report["status"] = "monitoring" if monitoring else "waiting" if before else "no_baseline"
