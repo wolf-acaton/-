@@ -145,7 +145,7 @@ def _cancel_precool(conn, room_id, now, lessons):
         until = turned_on + timedelta(minutes=minutes_before(conn, room_id, fixed))
         if turned_on.date() != now.date() or now >= until:
             continue  # השיעור כבר התחיל (או שעבר), מכאן הכללים של החדר בשיעור מטפלים
-        still_planned = any(turned_on <= _at(now.date(), l["start_time"]) <= until for l in lessons)
+        still_planned = any(turned_on <= _at(now.date(), lesson["start_time"]) <= until for lesson in lessons)
         if not still_planned:
             send_command(conn, ac["id"], "off", "השיעור בוטל: מבטלים את הקירור מראש", "auto",
                          rule_code=last["rule_code"])

@@ -29,7 +29,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from tests.device_auth import DeviceClient as TestClient

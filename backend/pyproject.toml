@@ -1,0 +1,15 @@
+# הגדרות ruff (#131) – בדיקת איכות לקוד השרת. רץ ב-CI על כל PR.
+# להרצה מקומית מתיקיית backend:   ruff check .        תיקון אוטומטי:   ruff check --fix .
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# E4/E7/E9 + W: שגיאות תחביר וסגנון בסיסיות. F: import שלא בשימוש, משתנה לא מוגדר וכו'.
+# B: באגים נפוצים (bugbear).
+select = ["E4", "E7", "E9", "F", "W", "B"]
+ignore = [
+    "B008",  # Depends(...) כברירת מחדל של פרמטר – הדרך הרגילה ב-FastAPI
+    "B905",  # zip בלי strict= – בכל המקומות אצלנו הרשימות באותו אורך בכוונה
+    "E731",  # lambda קצרה במשתנה – נוח בטסטים
+]

@@ -72,7 +72,7 @@ def _number(value, kind=float):
     try:
         return kind(float(value))
     except ValueError:
-        raise RealDataError(f"ערך מספרי לא תקין: {value}")
+        raise RealDataError(f"ערך מספרי לא תקין: {value}") from None
 
 
 def _yes_no(value, yes, no=()):
