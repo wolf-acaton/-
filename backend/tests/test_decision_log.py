@@ -134,7 +134,7 @@ class TestDecisionAPI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import os
-        from fastapi.testclient import TestClient
+        from tests.device_auth import DeviceClient as TestClient
         cls.tmp = tempfile.mkdtemp()
         cls.path, _ = seed(Path(cls.tmp) / "test.db", data="demo", lessons_date="2026-12-17")
         cls.old_db = os.environ.get("AKLIMA_DB")

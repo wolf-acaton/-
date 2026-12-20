@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 import commands
 from board_command import active_board_command, recheck_expired, rules_may_act

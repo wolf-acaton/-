@@ -34,6 +34,9 @@
 // Every AC with a current sensor gets "current_amps" in the reading: the average current since
 // the last reading, the same field and meaning as in the simulator.
 //
+// Issue #115 - every command must be signed by the server with this room's COMMAND_KEY, and be less
+// than a minute old (command_auth.cpp). Anything else gets 401 and is not done.
+//
 // Issue #16 - backup without a server (offline_backup.cpp). The server's answer to every reading
 // carries "backup" (closing time, rule values...), kept in flash. When the server does not answer
 // for 10 minutes, the controller runs the night shutdown (BR-12) and the computer room protection
@@ -50,6 +53,7 @@
 #include <ld2410.h>
 #include <ArduinoJson.h>
 
+#include "command_auth.h"
 #include "ir_control.h"
 #include "offline_backup.h"
 #include "relay_control.h"
@@ -249,6 +253,7 @@ static bool sendReading() {
   http.setTimeout(5000);
   http.begin(SERVER_URL);
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Aklima-Key", DEVICE_KEY);  // #114: the server rejects a reading without this room's key
   int code = http.POST(body);
   bool ok = code >= 200 && code < 300;
   String answer = ok ? http.getString() : "";
@@ -305,14 +310,11 @@ static void replyError(int code, const String &message) {
   Serial.printf("[command] rejected: %s\n", message.c_str());
 }
 
-static bool tokenOk() {
-  String expected = COMMAND_TOKEN;
-  return expected.length() == 0 || commandServer.header("X-Aklima-Token") == expected;
-}
-
 // POST /command - the same fields and answers as the simulator (hardware/simulator/model.py, command()).
 static void handleCommand() {
-  if (!tokenOk()) return replyError(401, "wrong or missing X-Aklima-Token");
+  String refused = commandError(COMMAND_KEY, commandServer.header(COMMAND_TIME_HEADER),
+                                commandServer.header(COMMAND_SIGNATURE_HEADER), commandServer.arg("plain"));
+  if (refused.length()) return replyError(401, refused);
 
   JsonDocument body;
   if (deserializeJson(body, commandServer.arg("plain"))) return replyError(400, "body must be JSON");
@@ -367,8 +369,8 @@ static void handleState() {
 }
 
 static void startCommandServer() {
-  static const char *headers[] = {"X-Aklima-Token"};
-  commandServer.collectHeaders(headers, 1);
+  static const char *headers[] = {COMMAND_TIME_HEADER, COMMAND_SIGNATURE_HEADER};
+  commandServer.collectHeaders(headers, 2);
   commandServer.on("/command", HTTP_POST, handleCommand);
   commandServer.on("/state", HTTP_GET, handleState);
   commandServer.onNotFound([]() { replyError(404, "not found - use POST /command or GET /state"); });

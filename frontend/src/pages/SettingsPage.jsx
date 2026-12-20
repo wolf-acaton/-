@@ -432,6 +432,59 @@ function ExceptionsCard({ initial, canEdit }) {
 
 // ---------- המסך ----------
 
+// קירור מראש שלומד לבד (אישיו #103): לכל חדר, הזמן שהוא צריך מול הזמן הקבוע. נטען לבד, כדי שכשל לא יפיל את המסך.
+function PrecoolLearningCard() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    apiGet("/api/precool-learning").then(setData).catch((e) => setError(errorText(e)));
+  }, []);
+
+  const diffText = (diff) => (diff === null ? "—" : diff > 0 ? `+${diff}` : String(diff));
+  return (
+    <section className="settings-card">
+      <div className="settings-card-head">
+        <div>
+          <h2>קירור מראש שלומד לבד – זמן לכל חדר</h2>
+          {data && (
+            <p className="settings-sub">
+              {data.enabled ? "הלמידה דולקת." : "הלמידה כבויה: כולם מתחילים לפי הזמן הקבוע."} חדר בלי מספיק
+              היסטוריה ממשיך לפי הזמן הקבוע.{" "}
+              {data.precool_today ? "" : "אין קירור מראש היום, והקבוע הוא של יום חם (BR-02)."}
+            </p>
+          )}
+        </div>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!data && !error && <p>טוענת...</p>}
+      {data && (
+        <table className="settings-table">
+          <thead>
+            <tr>
+              <th>חדר</th>
+              <th>פעמים שנלמדו</th>
+              <th>נלמד (דקות)</th>
+              <th>קבוע (דקות)</th>
+              <th>הפרש</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rooms.map((r) => (
+              <tr key={r.room_id}>
+                <td>{r.name ? `${r.room_id} ${r.name}` : r.room_id}</td>
+                <td>{r.samples}</td>
+                <td>{r.learned_min ?? "אין מספיק היסטוריה"}</td>
+                <td>{r.fixed_min}</td>
+                <td>{diffText(r.diff_min)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { user } = useAuth(); // הטוקן נשלח לבד דרך api.js
   const canEdit = user.role === "caretaker";
@@ -468,6 +521,7 @@ export default function SettingsPage() {
              items={settingItems(data.settings)} send={sendSetting} view={SettingView}
              edit={SettingEdit} />
       <ExceptionsCard initial={data.exceptions} canEdit={canEdit} />
+      <PrecoolLearningCard />
       {PARTS.map(({ part, title, subtitle }) => (
         <Group key={part} title={title} subtitle={subtitle} canEdit={canEdit}
                items={data.rules.filter((r) => r.part === part).map(ruleItem)} send={sendRule} view={RuleView}

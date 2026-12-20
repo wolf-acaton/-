@@ -110,8 +110,12 @@ function Report({ report }) {
             מלאים: עד 7 הימים האחרונים מול עד 7 הימים האחרונים של המעקב.
           </>
         )}
-        {report.acs_without_power > 0 && (
-          <> ל-{report.acs_without_power} מזגנים חסר ההספק, ולכן השעות שלהם נספרו בלי שקלים.</>
+        {report.acs_estimated_power > 0 && (
+          <>
+            {" "}
+            {report.acs_estimated_power === 1 ? "מזגן אחד חושב" : `${report.acs_estimated_power} מזגנים חושבו`} לפי
+            הספק משוער של {report.default_power_kw} kW, כי לא הוזן להם הספק (מעדכנים בכרטיס המזגן).
+          </>
         )}
       </p>
     </>

@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 from db.database import connect
 from db.seed import seed
@@ -89,7 +89,7 @@ class TestReport(SavingsTestBase):
         self.assertEqual(r["current"], {"from": "2026-01-03", "to": "2026-01-04", "days": 2, "hours_per_day": 1})
         # 3 שעות ביום * יומיים = 6 שעות, * 2.5 קילוואט = 15 קוט"ש, * 0.64 = 9.6 ש"ח
         self.assertEqual(r["saved"], {"hours": 6, "kwh": 15, "ils": 9.6, "hours_per_day": 3, "percent": 75})
-        self.assertEqual((r["acs_compared"], r["acs_total"], r["acs_without_power"]), (1, 76, 0))
+        self.assertEqual((r["acs_compared"], r["acs_total"], r["acs_estimated_power"]), (1, 76, 0))
 
     def test_each_ac_uses_its_own_power(self):
         self.two_weeks(ac_id="401-A")
@@ -110,12 +110,15 @@ class TestReport(SavingsTestBase):
         saved = self.report()["saved"]
         self.assertEqual((saved["hours"], saved["percent"]), (0, None))
 
-    def test_ac_without_power_counts_hours_only(self):
-        self.two_weeks()
+    def test_ac_without_power_uses_the_estimated_power(self):
+        """#116: מזגן בלי הספק מחושב לפי ההספק המשוער מההגדרות (2.5), ולא נספר בלי שקלים."""
+        self.two_weeks(ac_id="401-A")
         with connect(self.path) as conn:
-            conn.execute("UPDATE acs SET power_kw = NULL WHERE id = '101-A'")
+            conn.execute("UPDATE acs SET power_kw = NULL WHERE id = '401-A'")
         r = self.report()
-        self.assertEqual((r["saved"]["hours"], r["saved"]["ils"], r["acs_without_power"]), (6, 0, 1))
+        self.assertEqual((r["saved"]["kwh"], r["acs_estimated_power"], r["default_power_kw"]), (6 * 2.5, 1, 2.5))
+        self.client.put("/api/settings/default_power_kw", json={"value": 3}, headers=self.login("caretaker"))
+        self.assertEqual(self.report()["saved"]["kwh"], 6 * 3)
 
     def test_occupied_room_is_not_waste(self):
         self.period("2026-01-01T00:00:00", "2026-01-02T00:00:00")
@@ -232,41 +235,13 @@ class TestApi(SavingsTestBase):
             rows = [tuple(r) for r in conn.execute("SELECT started_at, ended_at FROM monitoring_periods")]
         self.assertEqual(rows, [("2026-01-01T08:00:00", "2026-01-08T08:00:00")])
 
-    def test_live_meter_goes_up_and_down(self):
-        headers = {name: self.login(name) for name in ("caretaker", "secretary_h")}
-
-        def cost(username="caretaker"):
-            floors = self.client.get("/api/floors", headers=headers[username]).json()
-            return round(sum(f["empty_rooms_cost_per_hour"] for f in floors), 2)
-
-        self.assertEqual(cost(), 0)
+    def test_floors_have_no_waste_meter_anymore(self):
+        """#116: במקום "כמה מתבזבז" יש "כמה נחסך" (הבדיקות של המונה: tests/test_saved_today.py)."""
         self.readings("2026-01-01", on=(0, 24), hours=(8, 9), other_on=(0, 24))
-        self.assertEqual(cost(), round(2 * CLASSROOM_KW * PRICE, 2))          # שני מזגנים בחדר ריק
-        self.assertEqual(cost("secretary_h"), 0)                             # חדר 101 לא בשנתון שלה
-        self.readings("2026-01-01", "401-A", on=(0, 24), hours=(8, 9))
-        self.assertEqual(cost(), round((2 * CLASSROOM_KW + COMPUTER_KW) * PRICE, 2))
-        self.readings("2026-01-01", on=(0, 24), present=(0, 24), hours=(9, 10), other_on=(0, 24))
-        self.readings("2026-01-01", "401-A", on=(0, 24), hours=(9, 10))
-        self.assertEqual(cost(), round(COMPUTER_KW * PRICE, 2))               # נכנסו בנות ל-101
-        self.readings("2026-01-01", "401-A", hours=(10, 11))
-        self.assertEqual(cost(), 0)                                          # כיבוי
-
-    def test_live_meter_skips_rooms_without_fresh_data_and_counts_missing_power(self):
-        headers = self.login("caretaker")
-        floors = lambda: self.client.get("/api/floors", headers=headers).json()
-        with connect(self.path) as conn:
-            conn.execute("UPDATE acs SET power_kw = NULL WHERE id = '102-A'")
-        self.readings("2026-01-01", on=(0, 24), hours=(8, 9))                # 101-A, החיישנים הפסיקו ב-09:00
-        self.readings("2026-01-01", "102-A", on=(0, 24), hours=(8, 9))
-        self.readings("2026-01-01", "401-A", on=(0, 24), hours=(9, 10))      # רק חדר 401 עדיין שולח
-        f1, f4 = floors()[0], floors()[3]
-        self.assertEqual((f1["acs_running_in_empty_rooms"], f1["empty_rooms_cost_per_hour"]), (0, 0))
-        self.assertEqual(round(f4["empty_rooms_cost_per_hour"], 2), round(COMPUTER_KW * PRICE, 2))
-        self.readings("2026-01-01", "102-A", on=(0, 24), hours=(9, 10))
-        f1 = floors()[0]
-        self.assertEqual((f1["acs_running_in_empty_rooms"], f1["empty_rooms_acs_without_power"]), (1, 1))
-        self.assertEqual(f1["empty_rooms_cost_per_hour"], 0)
-
+        floors = self.client.get("/api/floors", headers=self.login("caretaker")).json()
+        self.assertNotIn("empty_rooms_cost_per_hour", floors[0])
+        self.assertEqual(floors[0]["acs_running_in_empty_rooms"], 2)
+        self.assertIn("saved_today", floors[0])
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 from api.faults import ActionName
 from db.database import connect

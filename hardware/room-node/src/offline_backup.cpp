@@ -357,17 +357,17 @@ void backupServerAnswered(JsonVariantConst backup, size_t delivered) {
   if (backup.is<JsonObjectConst>()) {
     // The server's clock: so the controller knows the time even without internet.
     // Not after `time`: a test clock stays until reboot.
-    int y, mo, d, h, mi, s;
+    // Commands signed more than a minute away from this clock are refused (#115), so a small gap matters.
+    time_t server = (time_t)(backup["server_epoch"] | 0L);
     struct tm now;
-    if (!manualClock && sscanf(backup["server_time"] | "", "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6) {
-      time_t server = makeLocal(y, mo, d, h, mi, s);
-      if (!clockOk(now) || labs((long)(server - time(nullptr))) > 120) {
+    if (!manualClock && server > 0) {
+      if (!clockOk(now) || labs((long)(server - time(nullptr))) > 15) {
         setClock(server);
         Serial.println("[backup] clock set from the server");
       }
     }
     settings.set(backup);
-    settings.remove("server_time");
+    settings.remove("server_epoch");
     String text;
     serializeJson(settings, text);
     putIfChanged("settings", text);

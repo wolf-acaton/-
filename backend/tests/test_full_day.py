@@ -32,7 +32,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 import commands
 import weather
@@ -345,6 +345,20 @@ class FullDay(unittest.TestCase):
     def test_07_work_hours_updated(self):
         res = self.client.get(f"/api/acs/{PRECOOL}-A/work-hours", headers=self.login("caretaker"))
         self.assertEqual(res.status_code, 200, res.text)
+
+    # ---------- #116 כמה נחסך ----------
+
+    def test_116_saved_today_goes_up(self):
+        from saved_today import saved_hours_today
+        with connect(self.path) as conn:
+            noon = saved_hours_today(conn, now=datetime.fromisoformat(at("12:00")))
+            night = saved_hours_today(conn, now=datetime.fromisoformat(at("23:00")))
+        self.assertTrue(any(ac.startswith(f"{EMPTY}-") for ac in noon), "החדר שהתרוקן לא נספר בחיסכון")
+        self.assertGreater(sum(night.values()), sum(noon.values()))  # כיבוי הלילה מוסיף
+        floors = self.client.get("/api/floors", headers=self.login("caretaker")).json()
+        saved = [f["saved_today"] for f in floors]
+        self.assertGreater(sum(f["ils"] for f in saved), 0)           # שקלים, גם בלי הספק בסקר
+        self.assertGreater(sum(f["acs_estimated"] for f in saved), 0)
 
     # ---------- #6 #26 הרשאות ----------
 

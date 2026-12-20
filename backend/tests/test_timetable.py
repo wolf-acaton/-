@@ -388,7 +388,7 @@ class TestApi(TimetableTestBase):
         os.environ["AKLIMA_TIMETABLE_FILE"] = str(self.file)
         self.old_transmit = commands.transmit
         commands.transmit = lambda payload, url: True
-        from fastapi.testclient import TestClient
+        from tests.device_auth import DeviceClient as TestClient
         from main import app
         self.client = TestClient(app)
 

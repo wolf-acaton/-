@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 import commands
 from commands import CommandError, send_command
@@ -195,7 +195,7 @@ class TestCommands(unittest.TestCase):
 
     def test_malformed_url_does_not_break_sending(self):
         commands.transmit = self.old_transmit
-        self.assertFalse(commands.transmit({"ac_id": "101-A", "action": "off"}, "http://192.168.1.5:80x"))
+        self.assertFalse(commands.transmit(commands.RoomPayload("101", ac_id="101-A", action="off"), "http://192.168.1.5:80x"))
 
     def test_bad_board_address_is_ignored(self):
         msg = reading("101", "2026-12-17T09:05:00", OFF_AMPS)

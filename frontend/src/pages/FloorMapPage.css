@@ -84,7 +84,7 @@
   }
 }
 
-.waste-meter {
+.saved-meter {
   margin: 0;
   padding: 12px 18px;
   border: 1px solid var(--line);
@@ -94,15 +94,13 @@
   color: var(--muted);
 }
 
-.waste-meter.wasting {
-  border-color: #f0dcb4;
-  background: linear-gradient(180deg, #fffaf0, #fff 70%);
+.saved-meter.saving {
   color: var(--text);
 }
 
-.waste-meter strong {
+.saved-meter strong {
   font-size: 1.2em;
-  color: var(--empty-text);
+  color: var(--ok);
 }
 
 /* ---------- בחירת קומה ---------- */

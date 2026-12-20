@@ -18,6 +18,8 @@ from send_command import build_command, send_command  # noqa: E402
 from model import Simulation  # noqa: E402
 from simulator import make_handler  # noqa: E402
 
+KEY = "test-key"  # commands must be signed (#115)
+
 
 class TestBuildCommand(unittest.TestCase):
     def test_on(self):
@@ -39,7 +41,7 @@ class TestAgainstSimulator(unittest.TestCase):
     def setUp(self):
         self.sim = Simulation(datetime(2026, 6, 15, 9, 0), data="demo", seed=1)
         control = {"speed": 0, "paused": True, "quit": False}
-        self.http = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.sim, threading.Lock(), control))
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.sim, threading.Lock(), control, lambda room: KEY))
         self.url = f"http://127.0.0.1:{self.http.server_address[1]}"
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
@@ -52,24 +54,24 @@ class TestAgainstSimulator(unittest.TestCase):
             else self.sim.acs[ac_id]
 
     def test_on_then_off(self):
-        code, answer = send_command(self.url, build_command("101-A", "on"))
+        code, answer = send_command(self.url, build_command("101-A", "on"), KEY)
         self.assertEqual(code, 200)
         self.assertEqual(answer, {"ac_id": "101-A", "sent": True, "channel": "ir"})
         self.assertTrue(self.ac("101-A").on)
 
-        code, _ = send_command(self.url, build_command("101-A", "off"))
+        code, _ = send_command(self.url, build_command("101-A", "off"), KEY)
         self.assertEqual(code, 200)
         self.assertFalse(self.ac("101-A").on)
 
     def test_set_temperature(self):
-        send_command(self.url, build_command("101-A", "on"))
-        code, _ = send_command(self.url, build_command("101-A", "set", setpoint=22))
+        send_command(self.url, build_command("101-A", "on"), KEY)
+        code, _ = send_command(self.url, build_command("101-A", "set", setpoint=22), KEY)
         self.assertEqual(code, 200)
         self.assertEqual(self.ac("101-A").setpoint, 22)
 
     def test_air_gets_cold_after_on(self):
         """What the server will check after a command (spec 6.6): the air next to the AC."""
-        send_command(self.url, build_command("101-A", "on"))
+        send_command(self.url, build_command("101-A", "on"), KEY)
         for _ in range(10):
             self.sim.step()
         msg = next(m for m in self.sim.readings() if m["room_id"] == "101")
@@ -77,8 +79,8 @@ class TestAgainstSimulator(unittest.TestCase):
         self.assertLess(near, msg["room_temp"] - 4)
 
     def test_unknown_ac_is_refused(self):
-        code, answer = send_command(self.url, build_command("999-Z", "on"))
-        self.assertEqual(code, 400)
+        code, answer = send_command(self.url, build_command("999-Z", "on"), KEY)
+        self.assertEqual(code, 401)  # the simulator has all the rooms: an unknown AC has no room, so no key
         self.assertIn("error", answer)
 
 

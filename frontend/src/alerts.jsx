@@ -28,6 +28,22 @@ export function UrgentBadge({ alert }) {
   return alert.is_urgent ? <span className="urgent-badge">דחוף</span> : null;
 }
 
+export const URGENT_TYPES = new Set([
+  "empty_room",
+  "fault_suspect",
+  "sensor_fault",
+  "room_all_faulty",
+  "command_failed",
+  "night_off_unverified",
+  "timetable_unavailable",
+  "presence_sensor_silent",
+  "repair_failed",
+]);
+
+export function isUrgentType(alert) {
+  return alert.is_urgent || URGENT_TYPES.has(alert.type);
+}
+
 export function alertLabel(type) {
   return ALERT_LABELS[type] || "התראה";
 }
@@ -107,7 +123,7 @@ export function AlertsProvider({ token, children }) {
         const msg = JSON.parse(event.data);
         if (msg.type === "alert") {
           const alert = { ...msg.alert, shownAt: Date.now() };
-          if (alert.needs_response || alert.is_urgent) {
+          if (alert.needs_response || isUrgentType(alert)) {
             setPopups((prev) => [...prev, alert]);
           } else {
             addToast(alert);

@@ -7,6 +7,7 @@ from auth.current_user import get_current_user
 from auth.permissions import can_control_room, can_see_room, visible_rooms_sql
 from db.database import connect
 from room_state import room_state, rooms_state
+from saved_today import ac_powers, saved_hours_today, saved_value
 
 router = APIRouter(prefix="/api", tags=["rooms"])
 
@@ -68,27 +69,34 @@ def room_lessons(room_id: str, user=Depends(get_current_user)):
 def list_floors(user=Depends(get_current_user)):
     """הקומות שמותר לראות, עם סיכום קצר לכל קומה (בשביל מפת הקומות).
 
-    empty_rooms_cost_per_hour: כמה ₪ לשעה עולים עכשיו המזגנים שדולקים בחדרים ריקים (FR-30, אישיו #31).
-    חדר שהחיישנים שלו לא שלחו 15 דקות לא נספר: לא ידוע אם הוא ריק ואם המזגן עוד דולק.
-    empty_rooms_acs_without_power: מזגנים כאלה שחסר להם הספק, ולכן הם לא בסכום.
+    acs_running_in_empty_rooms: כמה מזגנים דולקים עכשיו בחדרים ריקים (חדר שהחיישנים שלו לא שלחו 15 דקות לא נספר).
+    saved_today: כמה המערכת חסכה היום בחדרים של הקומה (אישיו #116, saved_today.py):
+        hours, kwh, ils, acs_estimated (כמה מזגנים חושבו לפי ההספק המשוער).
+    default_power_kw: ההספק המשוער, ו-monitoring: האם זה "היה נחסך" (מצב "מעקב בלבד").
     """
     with connect() as conn:
         rooms = _visible_rooms(conn, user)
         states = rooms_state(conn, rooms)
         kwh_price = read_setting(conn, "kwh_price")
+        default_power = read_setting(conn, "default_power_kw")
+        monitoring = read_setting(conn, "monitoring_only")
+        powers = ac_powers(conn)
+        saved = saved_hours_today(conn)
     floors = {}
     for s in states:
         f = floors.setdefault(s["floor"], {
             "floor": s["floor"], "rooms": 0, "occupied": 0, "acs_running": 0,
-            "acs_running_in_empty_rooms": 0, "empty_rooms_cost_per_hour": 0.0,
-            "empty_rooms_acs_without_power": 0,
+            "acs_running_in_empty_rooms": 0, "saved_hours": {},
+            "default_power_kw": default_power, "monitoring": monitoring,
         })
         f["rooms"] += 1
         f["occupied"] += 1 if s["presence"] else 0
         f["acs_running"] += s["acs_running"]
         if s["presence"] is False and not s["sensors_stale"]:
-            running = [a for a in s["acs"] if a["running"]]
-            f["acs_running_in_empty_rooms"] += len(running)
-            f["empty_rooms_cost_per_hour"] += kwh_price * sum(a["power_kw"] or 0 for a in running)
-            f["empty_rooms_acs_without_power"] += sum(1 for a in running if a["power_kw"] is None)
+            f["acs_running_in_empty_rooms"] += sum(1 for a in s["acs"] if a["running"])
+        for a in s["acs"]:
+            if a["id"] in saved:
+                f["saved_hours"][a["id"]] = saved[a["id"]]
+    for f in floors.values():
+        f["saved_today"] = saved_value(f.pop("saved_hours"), powers, kwh_price)
     return [floors[k] for k in sorted(floors)]

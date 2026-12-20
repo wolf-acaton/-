@@ -21,6 +21,7 @@
 כבר התחיל: המזגנים שהקירור מראש הדליק נכבים.
 במצב "מעקב בלבד" רק נרשם ביומן "הייתי עושה..." (send_command מטפלת בזה).
 כלל שכבוי במסך הכללים לא פועל.
+כמה דקות לפני השיעור להתחיל: הזמן הקבוע של הכלל, או כשההגדרה precool_learning דולקת, הזמן שהחדר למד (precool_learning.py).
 מזגן שכובה מהלוח בתוך התוקף (BR-11, אישיו #40) לא נבחר: מדליקים מזגן אחר בחדר, אם יש.
 """
 
@@ -29,10 +30,10 @@ from datetime import datetime, time, timedelta
 from api.settings import read_rule
 from board_command import rules_may_act
 from commands import send_command
+from precool_learning import PRECOOL_RULES, minutes_before
 from remote_control import remote_change_in_lesson
 from weather import outside_temp_at, refresh_forecast
 
-PRECOOL_RULES = ("BR-01", "BR-02")
 IN_LESSON_RULE = "BR-03"
 
 
@@ -112,8 +113,9 @@ def _precool(conn, room_id, now, lesson):
     plan = precool_plan(conn, outside)
     if plan is None:
         return []
-    code, needed, minutes_before = plan
-    window_start = start - timedelta(minutes=minutes_before)
+    code, needed, fixed_minutes = plan
+    minutes = minutes_before(conn, room_id, fixed_minutes)  # נלמד לחדר (הגדרה precool_learning), ואם לא: הקבוע של היום
+    window_start = start - timedelta(minutes=minutes)
     if now < window_start or _done_since(conn, room_id, PRECOOL_RULES, window_start):
         return []
     if remote_change_in_lesson(conn, room_id, now):
@@ -139,7 +141,8 @@ def _cancel_precool(conn, room_id, now, lessons):
         if last is None or last["action"] != "on" or last["rule_code"] not in PRECOOL_RULES:
             continue
         turned_on = datetime.fromisoformat(last["timestamp"])
-        until = turned_on + timedelta(minutes=read_rule(conn, last["rule_code"])["params"]["minutes_before"])
+        fixed = read_rule(conn, last["rule_code"])["params"]["minutes_before"]
+        until = turned_on + timedelta(minutes=minutes_before(conn, room_id, fixed))
         if turned_on.date() != now.date() or now >= until:
             continue  # השיעור כבר התחיל (או שעבר), מכאן הכללים של החדר בשיעור מטפלים
         still_planned = any(turned_on <= _at(now.date(), l["start_time"]) <= until for l in lessons)
