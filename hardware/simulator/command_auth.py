@@ -18,43 +18,35 @@ MAX_AGE_SEC = 60  # an older command may be a recording that somebody sends agai
 
 
 class RoomCommands:
-    """The commands one room already obeyed, so that a recording of one is not obeyed again.
+    """Decides if one room obeys a command, and remembers the commands it obeyed.
 
     The age check alone is not enough: a recording still works for a minute, and longer if somebody
     sets the clock of the controller back.
     """
 
     def __init__(self):
-        self.newest = 0
         self.obeyed = {}  # signature -> when it was signed
 
     def error(self, key, headers, body, now=None):
-        """Like command_error. A command that passes is remembered."""
-        error = command_error(key, headers, body, now)
-        if error:
-            return error
-        stamp, given = int(headers.get(TIME_HEADER)), headers.get(SIGNATURE_HEADER)
-        if given in self.obeyed or stamp < self.newest - MAX_AGE_SEC:
+        """Why the command must be refused, or None when it is really from the server.
+
+        The real clock is used, not the simulated one: the server signs with its own clock.
+        """
+        if not key:
+            return "this room has no key"
+        stamp = headers.get(TIME_HEADER) or ""
+        given = headers.get(SIGNATURE_HEADER) or ""
+        if not given or not (stamp.isascii() and stamp.isdigit() and len(stamp) <= 10):
+            return "the command is not signed"
+        if not hmac.compare_digest(given.encode("utf-8"), signature(key, stamp, body).encode("ascii")):
+            return "wrong signature"
+        signed_at = int(stamp)
+        if abs((time.time() if now is None else now) - signed_at) > MAX_AGE_SEC:
+            return "the command is too old (or the clocks do not match)"
+        newest = max(self.obeyed.values(), default=0)
+        if given in self.obeyed or signed_at < newest - MAX_AGE_SEC:
             return "the command was already used"
-        self.newest = max(self.newest, stamp)
-        self.obeyed[given] = stamp
-        self.obeyed = {s: t for s, t in self.obeyed.items() if t >= self.newest - MAX_AGE_SEC}
+        self.obeyed[given] = signed_at
+        oldest_allowed = max(newest, signed_at) - MAX_AGE_SEC
+        self.obeyed = {s: t for s, t in self.obeyed.items() if t >= oldest_allowed}
         return None
-
-
-def command_error(key, headers, body, now=None):
-    """Why the command must be refused, or None when it is really from the server.
-
-    The real clock is used, not the simulated one: the server signs with its own clock.
-    """
-    if not key:
-        return "this room has no key"
-    stamp = headers.get(TIME_HEADER) or ""
-    given = headers.get(SIGNATURE_HEADER) or ""
-    if not given or not (stamp.isascii() and stamp.isdigit() and len(stamp) <= 10):
-        return "the command is not signed"
-    if not hmac.compare_digest(given.encode("utf-8"), signature(key, stamp, body).encode("ascii")):
-        return "wrong signature"
-    if abs((time.time() if now is None else now) - int(stamp)) > MAX_AGE_SEC:
-        return "the command is too old (or the clocks do not match)"
-    return None

@@ -3,8 +3,8 @@
 // Every command carries the time it was sent and a signature made with the room's command key
 // (COMMAND_KEY in config.h, which is never sent over the network).
 // The signature is HMAC-SHA256 of: the time (seconds since 1970), a newline, and the body
-// exactly as sent. The same calculation is in backend/command_signature.py (the server) and
-// hardware/simulator/command_auth.py (the simulator). Change one - change all three.
+// exactly as sent. The server calculates it in backend/command_signature.py: change one - change both.
+// The checks here are the same as in the simulator (hardware/simulator/command_auth.py).
 #pragma once
 #include <Arduino.h>
 

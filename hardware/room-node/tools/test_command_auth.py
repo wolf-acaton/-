@@ -48,16 +48,16 @@ class TestSignature(unittest.TestCase):
     def test_valid_for_one_minute(self):
         headers = command_auth.signed_headers("test-key-101", BODY, now=NOW)
         for now in (NOW, NOW + 60, NOW - 60):
-            self.assertIsNone(command_auth.command_error("test-key-101", headers, BODY, now=now))
+            self.assertIsNone(command_auth.RoomCommands().error("test-key-101", headers, BODY, now=now))
         for now in (NOW + 61, NOW - 61):
-            self.assertIn("too old", command_auth.command_error("test-key-101", headers, BODY, now=now))
+            self.assertIn("too old", command_auth.RoomCommands().error("test-key-101", headers, BODY, now=now))
 
     def test_strange_headers_are_refused(self):
         good = command_auth.signed_headers("test-key-101", BODY, now=NOW)
         for change in ({"X-Aklima-Time": ""}, {"X-Aklima-Time": "abc"}, {"X-Aklima-Time": "-5"},
                        {"X-Aklima-Time": "\u0661\u0662"}, {"X-Aklima-Time": "9" * 5000},
                        {"X-Aklima-Signature": ""}, {"X-Aklima-Signature": "\u05d0"}):
-            self.assertIsNotNone(command_auth.command_error("test-key-101", {**good, **change}, BODY, now=NOW))
+            self.assertIsNotNone(command_auth.RoomCommands().error("test-key-101", {**good, **change}, BODY, now=NOW))
 
 
 class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
