@@ -10,9 +10,14 @@ static const time_t CLOCK_IS_SET_AFTER = 1704067200;  // 2024-01-01: before this
 static String signatureOf(const String &key, const String &stamp, const String &body) {
   String text = stamp + "\n" + body;
   uint8_t mac[32];
-  int failed = mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
-                               (const unsigned char *)key.c_str(), key.length(),
-                               (const unsigned char *)text.c_str(), text.length(), mac);
+  // HMAC-SHA256 step by step: the one-call mbedtls_md_hmac is not declared in the ESP32 core's mbedtls (#131).
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  int failed = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
+  if (!failed) failed = mbedtls_md_hmac_starts(&ctx, (const unsigned char *)key.c_str(), key.length());
+  if (!failed) failed = mbedtls_md_hmac_update(&ctx, (const unsigned char *)text.c_str(), text.length());
+  if (!failed) failed = mbedtls_md_hmac_finish(&ctx, mac);
+  mbedtls_md_free(&ctx);
   if (failed) return "";
   char hex[65];
   for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", mac[i]);
