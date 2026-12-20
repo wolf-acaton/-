@@ -170,24 +170,11 @@ function Group({ title, subtitle, canEdit, items, send, view, edit, extra }) {
 
 // ---------- הגדרות ----------
 
-function settingItems(settings, grades) {
-  return [
-    ...settings.map((s) => ({ key: `s:${s.key}`, id: s.key, label: s.description, value: s.value })),
-    ...grades.map((g) => ({
-      key: `g:${g.id}`,
-      id: g.id,
-      grade: true,
-      label: `שעת סיום הלימודים – שנתון ${g.name}`,
-      value: g.day_end_time,
-    })),
-  ];
+function settingItems(settings) {
+  return settings.map((s) => ({ key: `s:${s.key}`, id: s.key, label: s.description, value: s.value }));
 }
 
 async function sendSetting(item, draft) {
-  if (item.grade) {
-    const saved = await apiPut(`/api/grades/${item.id}/day-end-time`, { day_end_time: draft.value });
-    return { ...item, value: saved.day_end_time };
-  }
   const saved = await apiPut(`/api/settings/${item.id}`, { value: draft.value });
   return { ...item, value: saved.value };
 }
@@ -454,8 +441,8 @@ export default function SettingsPage() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([apiGet("/api/rules"), apiGet("/api/settings"), apiGet("/api/closing-exceptions")])
-      .then(([rules, { settings, grades }, exceptions]) => {
-        if (!cancelled) setData({ rules, settings, grades, exceptions });
+      .then(([rules, { settings }, exceptions]) => {
+        if (!cancelled) setData({ rules, settings, exceptions });
       })
       .catch((error) => {
         if (!cancelled) setLoadError(errorText(error));
@@ -478,7 +465,7 @@ export default function SettingsPage() {
         </p>
       </div>
       <Group title="הגדרות" subtitle="שעות, מחיר החשמל ומצב המערכת" canEdit={canEdit}
-             items={settingItems(data.settings, data.grades)} send={sendSetting} view={SettingView}
+             items={settingItems(data.settings)} send={sendSetting} view={SettingView}
              edit={SettingEdit} />
       <ExceptionsCard initial={data.exceptions} canEdit={canEdit} />
       {PARTS.map(({ part, title, subtitle }) => (

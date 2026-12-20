@@ -8,6 +8,8 @@
 - עמודות שחסרות בטבלה קיימת. עמודה NOT NULL בלי ערך ברירת מחדל אי אפשר להוסיף לטבלה
   שכבר יש בה שורות: היא מדווחת, ואז צריך db.seed.
 - כללים והגדרות מ-db/seed.py שחסרים, ופרמטרים חדשים בכלל קיים. ערכים שאב הבית שינה במסך נשארים.
+- פרמטר לקריאה בלבד שהמשמעות שלו השתנתה בקוד (למשל תחילת הערב, BR-20a). אב הבית לא יכול
+  לשנות פרמטרים כאלה במסך, אז אין מה לשמור.
 
 ידנית, מתוך backend:
     python -m db.upgrade
@@ -90,6 +92,26 @@ def _add_rules_and_settings(conn, changes):
             changes.append(f"נוספה הגדרה: {key}")
 
 
+# פרמטרים לקריאה בלבד שהוחלפו: (כלל, פרמטר, ערך ישן, ערך חדש, הערה חדשה)
+REPLACED_PARAMS = [
+    ("BR-20a", "from", "grade_day_end_time", "last_lesson", "אחרי השיעור האחרון באותו יום, לפי מערכת השעות"),
+]
+
+
+def _replace_params(conn, changes):
+    for code, key, old, new, note in REPLACED_PARAMS:
+        row = conn.execute("SELECT params FROM rules WHERE code = ?", (code,)).fetchone()
+        if row is None:
+            continue
+        params = json.loads(row["params"] or "{}")
+        if params.get(key) != old:
+            continue
+        params[key] = new
+        conn.execute("UPDATE rules SET params = ?, note = ? WHERE code = ?",
+                     (json.dumps(params, ensure_ascii=False), note, code))
+        changes.append(f"עודכן כלל {code}: {key} = {new}")
+
+
 def upgrade(path=None):
     """מעדכן את המסד בנתיב (ברירת מחדל: המסד של השרת). מחזיר רשימה של מה שהשתנה.
     כשאין קובץ מסד לא עושים כלום: את המסד הראשון בונה python -m db.seed."""
@@ -102,6 +124,7 @@ def upgrade(path=None):
         with connect(path) as conn:
             _add_schema(conn, mem, changes)
             _add_rules_and_settings(conn, changes)
+            _replace_params(conn, changes)
     finally:
         mem.close()
     return changes

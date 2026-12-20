@@ -199,11 +199,6 @@ def setting_out(row):
     }
 
 
-def grade_out(row):
-    return {"id": row["id"], "name": row["name"], "floor": row["floor"],
-            "day_end_time": row["day_end_time"]}
-
-
 def _record_monitoring_period(conn, active):
     """שומרת מתי מצב "מעקב בלבד" התחיל ומתי נגמר, בשביל דוח החיסכון (אישיו #31)."""
     now = current_time(conn).isoformat(timespec="seconds")
@@ -223,16 +218,6 @@ def update_setting(conn, key, data):
     if key == "monitoring_only":
         _record_monitoring_period(conn, value)
     return {**dict(row), "value": text}
-
-
-def update_grade_end_time(conn, grade_id, data):
-    grade = conn.execute("SELECT * FROM grades WHERE id = ?", (grade_id,)).fetchone()
-    if grade is None:
-        return None
-    day_end_time = _check_object(data).get("day_end_time")
-    _check_time(day_end_time, "שעת סיום הלימודים")
-    conn.execute("UPDATE grades SET day_end_time = ? WHERE id = ?", (day_end_time, grade_id))
-    return {**dict(grade), "day_end_time": day_end_time}
 
 
 def read_setting(conn, key):
@@ -371,20 +356,13 @@ def patch_rule(code: str, data=Body(None), user=Depends(require_caretaker)):
 def list_settings(user=Depends(get_current_user)):
     with connect() as conn:
         settings = conn.execute("SELECT * FROM settings ORDER BY key").fetchall()
-        grades = conn.execute("SELECT * FROM grades ORDER BY floor").fetchall()
-    return {"settings": [setting_out(s) for s in settings], "grades": [grade_out(g) for g in grades]}
+    return {"settings": [setting_out(s) for s in settings]}
 
 
 @router.put("/settings/{key}")
 def put_setting(key: str, data=Body(None), user=Depends(require_caretaker)):
     """גוף הבקשה: {"value": ...}. שעה כ-"22:00", מחיר כמספר, מצב מעקב כ-true/false."""
     return setting_out(_save(update_setting, key, data, "ההגדרה לא נמצאה"))
-
-
-@router.put("/grades/{grade_id}/day-end-time")
-def put_grade_end_time(grade_id: int, data=Body(None), user=Depends(require_caretaker)):
-    """גוף הבקשה: {"day_end_time": "13:30"}."""
-    return grade_out(_save(update_grade_end_time, grade_id, data, "השנתון לא נמצא"))
 
 
 @router.get("/closing-exceptions")

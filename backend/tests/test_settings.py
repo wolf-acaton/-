@@ -44,10 +44,6 @@ class TestSettings(unittest.TestCase):
     def put_setting(self, key, value, username="caretaker"):
         return self.client.put(f"/api/settings/{key}", json={"value": value}, headers=self.login(username))
 
-    def put_end_time(self, grade_id, value, username="caretaker"):
-        return self.client.put(f"/api/grades/{grade_id}/day-end-time", json={"day_end_time": value},
-                               headers=self.login(username))
-
     def db_row(self, sql, key):
         with connect(self.path) as conn:
             return conn.execute(sql, (key,)).fetchone()
@@ -58,9 +54,6 @@ class TestSettings(unittest.TestCase):
 
     def setting_in_db(self, key):
         return self.db_row("SELECT value FROM settings WHERE key = ?", key)["value"]
-
-    def end_time_in_db(self, grade_id):
-        return self.db_row("SELECT day_end_time FROM grades WHERE id = ?", grade_id)["day_end_time"]
 
     def assert_rejected(self, res, status=400):
         self.assertEqual(res.status_code, status, res.text)
@@ -81,7 +74,7 @@ class TestSettings(unittest.TestCase):
             self.assertEqual(rules["BR-12"]["read_only"], ["reconnect_at", "setting"])
             self.assertEqual(rules["BR-02"]["read_only"], [])
 
-    def test_every_role_can_read_settings_and_grades(self):
+    def test_every_role_can_read_settings(self):
         for username in ALL_USERS:
             res = self.client.get("/api/settings", headers=self.login(username))
             self.assertEqual(res.status_code, 200, username)
@@ -89,7 +82,7 @@ class TestSettings(unittest.TestCase):
             self.assertEqual(settings["closing_time"], "22:00")
             self.assertEqual(settings["kwh_price"], 0.64)
             self.assertIs(settings["monitoring_only"], False)
-            self.assertEqual([g["day_end_time"] for g in res.json()["grades"]], ["13:30", "14:15", "15:00"])
+            self.assertNotIn("grades", res.json())  # שעות הסיום באות ממערכת השעות, לא מההגדרות
 
     def test_reading_needs_login(self):
         self.assertEqual(self.client.get("/api/rules").status_code, 401)
@@ -103,14 +96,12 @@ class TestSettings(unittest.TestCase):
                 self.patch_rule("BR-02", {"params": {"minutes_before": 20}}, username),
                 self.patch_rule("BR-02", {"is_active": False}, username),
                 self.put_setting("closing_time", "21:00", username),
-                self.put_end_time(1, "14:00", username),
             )
             for res in responses:
                 self.assert_rejected(res, 403)
         self.assertEqual(self.rule_in_db("BR-02"), ({"outside_min": 26, "outside_max": 30,
                                                      "minutes_before": 10, "acs": 1}, True))
         self.assertEqual(self.setting_in_db("closing_time"), "22:00")
-        self.assertEqual(self.end_time_in_db(1), "13:30")
 
     def test_viewer_gets_403_even_with_bad_input(self):
         res = self.patch_rule("BR-02", {"params": {"minutes_before": "abc"}}, "management")
@@ -120,7 +111,6 @@ class TestSettings(unittest.TestCase):
         responses = (
             self.client.patch("/api/rules/BR-02", json={"is_active": False}),
             self.client.put("/api/settings/closing_time", json={"value": "21:00"}),
-            self.client.put("/api/grades/1/day-end-time", json={"day_end_time": "14:00"}),
         )
         for res in responses:
             self.assert_rejected(res, 401)
@@ -183,12 +173,10 @@ class TestSettings(unittest.TestCase):
         self.assertIs(self.put_setting("monitoring_only", False).json()["value"], False)
         self.assertEqual(self.setting_in_db("monitoring_only"), "0")
 
-    def test_caretaker_changes_grade_end_time(self):
-        res = self.put_end_time(2, "14:45")
-        self.assertEqual(res.status_code, 200, res.text)
-        self.assertEqual(res.json()["day_end_time"], "14:45")
-        self.assertEqual(self.end_time_in_db(2), "14:45")
-        self.assertEqual(self.end_time_in_db(1), "13:30")
+    def test_grade_end_time_cannot_be_set_anymore(self):
+        res = self.client.put("/api/grades/1/day-end-time", json={"day_end_time": "14:00"},
+                              headers=self.login("caretaker"))
+        self.assertIn(res.status_code, (404, 405))
 
     def test_change_shows_in_the_next_read(self):
         self.patch_rule("BR-02", {"params": {"minutes_before": 12}})
@@ -249,9 +237,7 @@ class TestSettings(unittest.TestCase):
     def test_bad_times_are_rejected(self):
         for value in ("24:00", "22:60", "9:00", "22", "22:00:00", "22:00\n", "", None, 2200):
             self.assert_rejected(self.put_setting("closing_time", value))
-            self.assert_rejected(self.put_end_time(1, value))
         self.assertEqual(self.setting_in_db("closing_time"), "22:00")
-        self.assertEqual(self.end_time_in_db(1), "13:30")
 
     def test_edge_times_are_accepted(self):
         self.assertEqual(self.put_setting("closing_time", "00:00").status_code, 200)
@@ -285,10 +271,9 @@ class TestSettings(unittest.TestCase):
 
     # ---------- לא קיים ----------
 
-    def test_unknown_rule_setting_or_grade(self):
+    def test_unknown_rule_or_setting(self):
         self.assert_rejected(self.patch_rule("BR-99", {"is_active": False}), 404)
         self.assert_rejected(self.put_setting("no_such_setting", "1"), 404)
-        self.assert_rejected(self.put_end_time(999, "14:00"), 404)
 
 
 if __name__ == "__main__":
