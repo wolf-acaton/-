@@ -59,6 +59,9 @@ const PATHS = {
   ),
   message: <path d="M4 5h16v11H9l-5 4z" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  door: <path d="M13 4h5v16h-5M4 20V4l9-1v18zM10 12h.01" />,
+  bolt: <path d="M13 3L5 14h6l-1 7 8-11h-6z" />,
+  moon: <path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z" />,
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />

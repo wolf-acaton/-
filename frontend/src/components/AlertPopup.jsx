@@ -1,6 +1,16 @@
+// חלון באמצע המסך, רק להתראה שצריך להחליט עליה (חדר ריק, #25) או לדחופה (#46).
+// כל השאר מופיעות בפינה (AlertToasts.jsx).
+
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { UrgentBadge, alertLabel, playAlertSound, useAlerts } from "../alerts.jsx";
+import { alertLook } from "../alertLook.js";
+import {
+  UrgentBadge,
+  alertLabel,
+  playAlertSound,
+  useAlerts,
+} from "../alerts.jsx";
+import { Icon } from "./Icons.jsx";
 
 function formatLeft(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -19,17 +29,23 @@ function Countdown({ alert }) {
   }, []);
 
   const left = end - now;
-  if (left <= 0) return <p className="countdown">הזמן עבר, המערכת מכבה את המזגנים</p>;
+  if (left <= 0) {
+    return (
+      <div className="countdown">
+        <span>הזמן עבר, המערכת מכבה את המזגנים</span>
+      </div>
+    );
+  }
   return (
-    <p className="countdown">
-      המזגנים ייכבו בעוד <strong dir="ltr">{formatLeft(left)}</strong>
-    </p>
+    <div className="countdown">
+      <span>המזגנים ייכבו בעוד</span>
+      <strong dir="ltr">{formatLeft(left)}</strong>
+    </div>
   );
 }
 
 export default function AlertPopup() {
   const { popups, closePopup, respond } = useAlerts();
-  // התראה דחופה (#46) מוצגת לפני כל השאר
   const alert = popups.find((a) => a.is_urgent) ?? popups[0];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -40,6 +56,7 @@ export default function AlertPopup() {
   }, [alert?.id]);
 
   if (!alert) return null;
+  const look = alertLook(alert);
 
   async function choose(choice) {
     setBusy(true);
@@ -56,43 +73,79 @@ export default function AlertPopup() {
   return (
     <div className="popup-backdrop">
       <div
-        className={alert.is_urgent ? "popup popup-urgent" : "popup"}
+        className={`popup popup-${look.tone} ${alert.is_urgent ? "popup-urgent" : ""}`}
         role="alertdialog"
         aria-labelledby="popup-title"
       >
-        <h2 id="popup-title">
-          <UrgentBadge alert={alert} /> {alertLabel(alert.type)}
-        </h2>
-        {alert.room_id && (
-          <p>
-            {alert.is_urgent ? (
-              <Link to={`/rooms/${alert.room_id}`} onClick={() => closePopup(alert.id)}>
-                לחדר {alert.room_id}
+        <div className="popup-head">
+          <span className={`alert-icon alert-icon-lg alert-${look.tone}`}>
+            <Icon name={look.icon} size={24} />
+          </span>
+          <div>
+            <h2 id="popup-title">
+              {alertLabel(alert.type)} <UrgentBadge alert={alert} />
+            </h2>
+            {alert.room_id && (
+              <Link
+                className="popup-room"
+                to={`/rooms/${alert.room_id}`}
+                onClick={() => closePopup(alert.id)}
+              >
+                חדר {alert.room_id}
               </Link>
-            ) : (
-              `חדר ${alert.room_id}`
             )}
-          </p>
-        )}
-        <p>{alert.message}</p>
+          </div>
+        </div>
+        <p className="popup-message">{alert.message}</p>
         {alert.needs_response ? (
           <>
             {alert.countdown_minutes && <Countdown alert={alert} />}
             <div className="popup-buttons">
-              <button disabled={busy} onClick={() => choose("keep_on")}>להשאיר פועל</button>
-              <button disabled={busy} onClick={() => choose("turn_off")}>לכבות עכשיו</button>
-              <button disabled={busy} onClick={() => closePopup(alert.id)}>
-                סגור בלי לבחור
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => choose("turn_off")}
+              >
+                לכבות עכשיו
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => choose("keep_on")}
+              >
+                להשאיר פועל
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={() => closePopup(alert.id)}
+              >
+                סגירה
               </button>
             </div>
           </>
         ) : (
           <div className="popup-buttons">
-            <button onClick={() => closePopup(alert.id)}>סגור</button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => closePopup(alert.id)}
+            >
+              הבנתי
+            </button>
           </div>
         )}
         {error && <p className="error">{error}</p>}
-        {popups.length > 1 && <p className="note">ועוד {popups.length - 1} התראות</p>}
+        {popups.length === 2 && (
+          <p className="popup-more">עוד התראה אחת מחכה להחלטה</p>
+        )}
+        {popups.length > 2 && (
+          <p className="popup-more">
+            עוד {popups.length - 1} התראות מחכות להחלטה
+          </p>
+        )}
       </div>
     </div>
   );
