@@ -387,7 +387,8 @@ input[type="radio"] {
   flex-shrink: 0;
 }
 
-.sidebar .logout {
+.sidebar .logout,
+.sidebar .change-password {
   padding: 7px;
   border: none;
   background: transparent;
@@ -395,9 +396,31 @@ input[type="radio"] {
   display: flex;
 }
 
-.sidebar .logout:hover:not(:disabled) {
+.sidebar .logout:hover:not(:disabled),
+.sidebar .change-password:hover:not(:disabled) {
   background: #163f4e;
   color: #fff;
+}
+
+/* ---------- טופס החלפת סיסמה (#126) ---------- */
+
+.password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.password-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.password-form input {
+  padding: 8px 10px;
 }
 
 .content {

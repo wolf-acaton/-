@@ -96,6 +96,48 @@ class TestAuthAndPermissions(unittest.TestCase):
         self.assertTrue(can_control_room(caretaker, self.room_row("101")))
         self.assertTrue(can_control_room(caretaker, self.room_row("401")))
 
+    # ---------- החלפת סיסמה אישית (#126) ----------
+
+    def test_change_own_password_and_login_with_new_one(self):
+        headers = self.login("secretary_h")
+        res = self.client.put("/api/me/password", json={
+            "current_password": "1234", "new_password": "newpass1",
+        }, headers=headers)
+        self.assertEqual(res.status_code, 200, res.text)
+        # הסיסמה הישנה כבר לא עובדת
+        self.assertEqual(
+            self.client.post("/api/login", json={"username": "secretary_h", "password": "1234"}).status_code, 401)
+        # החדשה כן
+        self.login("secretary_h", password="newpass1")
+        # מחזירים למצב המקורי כדי לא להשפיע על בדיקות אחרות
+        headers = self.login("secretary_h", password="newpass1")
+        self.client.put("/api/me/password", json={
+            "current_password": "newpass1", "new_password": "1234",
+        }, headers=headers)
+
+    def test_change_password_wrong_current_password_rejected(self):
+        headers = self.login("caretaker")
+        res = self.client.put("/api/me/password", json={
+            "current_password": "wrong", "new_password": "newpass1",
+        }, headers=headers)
+        self.assertEqual(res.status_code, 401)
+        # הסיסמה לא השתנתה
+        self.login("caretaker", password="1234")
+
+    def test_change_password_too_short_rejected(self):
+        headers = self.login("caretaker")
+        res = self.client.put("/api/me/password", json={
+            "current_password": "1234", "new_password": "abc",
+        }, headers=headers)
+        self.assertEqual(res.status_code, 400)
+        self.login("caretaker", password="1234")
+
+    def test_change_password_requires_login(self):
+        res = self.client.put("/api/me/password", json={
+            "current_password": "1234", "new_password": "newpass1",
+        })
+        self.assertEqual(res.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()
