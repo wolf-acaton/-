@@ -34,6 +34,20 @@ static bool isTime(const String &text) {
   return true;
 }
 
+// The commands already obeyed. The age check alone is not enough: a recording still works for a minute,
+// and longer if somebody sets the clock of the controller back. Kept until reboot.
+static const size_t OBEYED_MAX = 32;
+static String obeyed[OBEYED_MAX];
+static size_t nextObeyed = 0;
+static long long newest = 0;  // the latest signing time of a command that was obeyed
+
+static bool usedBefore(const String &given, long long stamp) {
+  if (stamp < newest - COMMAND_MAX_AGE_SEC) return true;
+  for (size_t i = 0; i < OBEYED_MAX; i++)
+    if (obeyed[i] == given) return true;
+  return false;
+}
+
 String commandError(const String &key, const String &stamp, const String &given, const String &body) {
   if (key.length() == 0) return "this room has no key";
   if (given.length() == 0 || !isTime(stamp)) return "the command is not signed";
@@ -41,8 +55,13 @@ String commandError(const String &key, const String &stamp, const String &given,
   if (expected.length() == 0 || !sameText(given, expected)) return "wrong signature";
   time_t now = time(nullptr);
   if (now < CLOCK_IS_SET_AFTER) return "the controller does not know the time yet";
-  long long age = (long long)now - strtoll(stamp.c_str(), nullptr, 10);
+  long long signedAt = strtoll(stamp.c_str(), nullptr, 10);
+  long long age = (long long)now - signedAt;
   if (age > COMMAND_MAX_AGE_SEC || age < -COMMAND_MAX_AGE_SEC)
     return "the command is too old (or the clocks do not match)";
+  if (usedBefore(given, signedAt)) return "the command was already used";
+  if (signedAt > newest) newest = signedAt;
+  obeyed[nextObeyed] = given;
+  nextObeyed = (nextObeyed + 1) % OBEYED_MAX;
   return "";
 }

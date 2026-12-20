@@ -228,7 +228,7 @@ python hardware/room-node/tools/send_command.py 101-A on --key <COMMAND_KEY>
 **מה הלוח יודע:** `http://<IP של הלוח>:8100/state` מראה בדפדפן מה נשלח אחרון לכל מזגן.
 
 ### אבטחה: רק השרת נותן פקודות (אישיו #115)
-השרת חותם על כל פקודה עם מפתח הפקודות של החדר, ומצרף את השעה. הלוח מבצע רק פקודה עם חתימה נכונה, שנשלחה בדקה האחרונה. לכל פקודה אחרת הוא עונה 401 ולא עושה כלום.
+השרת חותם על כל פקודה עם מפתח הפקודות של החדר, ומצרף את השעה. הלוח מבצע רק פקודה עם חתימה נכונה, שנשלחה בדקה האחרונה. לכל פקודה אחרת, וגם לפקודה מוקלטת שנשלחת שוב, הוא עונה 401 ולא עושה כלום.
 
 - המפתח נכתב ב־`config.h`, בשורה `COMMAND_KEY`. לכל חדר מפתח אחר. בלי מפתח הלוח דוחה כל פקודה.
 - זה לא המפתח של קריאות החיישנים (#114). מפתח הפקודות אף פעם לא נשלח ברשת, ולכן אי אפשר להעתיק אותו מה־WiFi.
@@ -298,8 +298,8 @@ POST http://<כתובת הלוח>:8100/command
 4. כותבים `relay 101-A off`: הממסר מקליק, המאוורר נעצר, ו־`current` מראה `0.00 A`. אחר כך `relay 101-A on`: המאוורר חוזר.
 5. **מהמחשב, כמו שהשרת ישלח:**
    ```
-   python hardware/room-node/tools/relay_command.py 101-A off --to http://<כתובת הלוח>:8100
-   python hardware/room-node/tools/relay_command.py 101-A on --to http://<כתובת הלוח>:8100
+   python hardware/room-node/tools/relay_command.py 101-A off --to http://<כתובת הלוח>:8100 --key <COMMAND_KEY>
+   python hardware/room-node/tools/relay_command.py 101-A on --to http://<כתובת הלוח>:8100 --key <COMMAND_KEY>
    ```
 6. **שהמדידה מגיעה לשרת:** כשהשרת רץ, אחרי כ־10 שניות מופיעה ב־Serial Monitor הודעה עם `"current_amps"`, וב־`http://localhost:8000/api/live/viewer` המזגן מתעדכן.
 

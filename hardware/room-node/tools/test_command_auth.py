@@ -114,6 +114,29 @@ class TestSimulatorObeysOnlyTheServer(unittest.TestCase):
         self.assertEqual(self.post(data, renewed), 401)
         self.assertFalse(self.ac.on)
 
+    def test_recorded_command_sent_again_at_once(self):
+        """on, off, and then somebody sends the recorded "on" again, less than a minute later."""
+        commands = [json.dumps({"ac_id": "101-A", "action": a}).encode("utf-8") for a in ("on", "off")]
+        signed = [command_auth.signed_headers("test-key-101", data) for data in commands]
+        for data, headers in zip(commands, signed):
+            self.assertEqual(self.post(data, headers), 200)
+        self.assertEqual(self.post(commands[0], signed[0]), 401)
+        self.assertFalse(self.ac.on)
+
+    def test_recorded_command_after_the_clock_was_set_back(self):
+        room = command_auth.RoomCommands()
+        old = command_auth.signed_headers("test-key-101", BODY, now=NOW)
+        new = command_auth.signed_headers("test-key-101", BODY, now=NOW + 3600)
+        self.assertIsNone(room.error("test-key-101", new, BODY, now=NOW + 3600))
+        self.assertIsNotNone(room.error("test-key-101", old, BODY, now=NOW))
+
+    def test_commands_signed_out_of_order_are_done(self):
+        """The server sends in parallel, so two commands can arrive in a different order."""
+        room = command_auth.RoomCommands()
+        for second in (5, 3, 4):
+            headers = command_auth.signed_headers("test-key-101", BODY, now=NOW + second)
+            self.assertIsNone(room.error("test-key-101", headers, BODY, now=NOW + 5))
+
     def test_relay_needs_a_signature_too(self):
         self.assertEqual(self.post({"ac_id": "101-A", "action": "off", "channel": "relay"}), 401)
         self.assertTrue(self.ac.relay_closed)

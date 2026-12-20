@@ -20,7 +20,7 @@ def settings(room_id, computer_room=False, **changes):
     protection = {"active": True, "on_at": 30, "off_at": 28, "active_from": "00:00", "active_until": "00:00",
                   "turned_on": []}
     protection.update(changes.pop("protection", {}))
-    return {"server_time": "", "computer_room": computer_room, "monitoring_only": False,
+    return {"server_epoch": 0, "computer_room": computer_room, "monitoring_only": False,
             "night_shutdown": night, "protection": protection,
             "acs": [{"ac_id": f"{room_id}-A", "main": True, "faulty": False},
                     {"ac_id": f"{room_id}-B", "main": False, "faulty": False}],

@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from command_auth import command_error
+from command_auth import RoomCommands
 from model import READING_EVERY_MIN, SimError, Simulation, make_start
 from rooms import hhmm_to_min, load_backend_module, load_schedule_file
 
@@ -192,12 +192,14 @@ def make_handler(sim, lock, control, room_key):
 
     /faults and /console only exist in the simulator (a real controller has no such thing), so they stay open.
     """
+    rooms = {room_id: RoomCommands() for room_id in sim.rooms}
+
     def signature_error(body, raw, headers):
         try:
             room_id = sim.get_ac(str(body["ac_id"])).room_id
         except (SimError, KeyError, TypeError):
             return "unknown AC, so there is no key to check"
-        return command_error(room_key(room_id), headers, raw)
+        return rooms[room_id].error(room_key(room_id), headers, raw)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
