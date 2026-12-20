@@ -10,6 +10,7 @@
 הרכיב פועל רק כשהשרת לא ענה 10 דקות. כשהשרת זמין, השרת מחליט לבד.
 """
 
+import time
 from datetime import datetime, timedelta
 
 from alerts import CARETAKER, create_alert
@@ -82,8 +83,9 @@ def backup_settings(conn, room_id, timestamp):
     kept_on = [ac["id"] for ac in acs if ac["is_on"] and turned_on_by_rule(conn, ac["id"])] \
         if room["is_computer_room"] and protection["is_active"] else []
     return {
-        # בשביל השעון של הרכיב: כך הוא יודע מה השעה גם כשאין לו אינטרנט
-        "server_time": datetime.now().isoformat(timespec="seconds"),
+        # בשביל השעון של הרכיב: כך הוא יודע מה השעה גם כשאין לו אינטרנט, והחתימה על פקודות (#115) תקפה.
+        # שניות מאז 1970 ולא שעה מקומית: במעבר לשעון חורף יש שעה שחוזרת פעמיים.
+        "server_epoch": int(time.time()),
         "computer_room": bool(room["is_computer_room"]),
         "monitoring_only": monitoring_only(conn),
         "night_shutdown": {

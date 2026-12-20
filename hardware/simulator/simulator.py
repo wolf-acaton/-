@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from command_auth import RoomCommands
 from model import READING_EVERY_MIN, SimError, Simulation, make_start
 from rooms import hhmm_to_min, load_backend_module, load_schedule_file
 
@@ -186,7 +187,20 @@ class Sender(threading.Thread):
 
 # ---------- HTTP API: the server talks to the "room controllers" here ----------
 
-def make_handler(sim, lock, control):
+def make_handler(sim, lock, control, room_key):
+    """room_key(room_id) -> the command key of that room, or None: then every command is refused (#115).
+
+    /faults and /console only exist in the simulator (a real controller has no such thing), so they stay open.
+    """
+    rooms = {room_id: RoomCommands() for room_id in sim.rooms}
+
+    def signature_error(body, raw, headers):
+        try:
+            room_id = sim.get_ac(str(body["ac_id"])).room_id
+        except (SimError, KeyError, TypeError):
+            return "unknown AC, so there is no key to check"
+        return rooms[room_id].error(room_key(room_id), headers, raw)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # keep the console clean
@@ -199,11 +213,8 @@ def make_handler(sim, lock, control):
             self.end_headers()
             self.wfile.write(data)
 
-        def _body(self):
-            length = int(self.headers.get("Content-Length") or 0)
-            if not length:
-                return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+        def _raw_body(self):
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
         def do_GET(self):
             with lock:
@@ -215,12 +226,16 @@ def make_handler(sim, lock, control):
 
         def do_POST(self):
             try:
-                body = self._body()
+                raw = self._raw_body()
+                body = json.loads(raw.decode("utf-8")) if raw else {}
             except (ValueError, UnicodeDecodeError):
                 return self._reply(400, {"error": "body must be JSON"})
             try:
                 with lock:
                     if self.path == "/command":
+                        error = signature_error(body, raw, self.headers)
+                        if error:
+                            return self._reply(401, {"error": error})
                         result = sim.command(
                             body["ac_id"], body["action"],
                             setpoint=body.get("setpoint"), mode=body.get("mode"),
@@ -331,10 +346,13 @@ def main(argv=None):
                     device_secret=args.device_secret)
     sender.start()
 
+    def room_key(room_id):
+        return sender.device_keys.command_key(room_id, args.device_secret) if args.device_secret else None
+
     http = None
     if args.port:
         try:
-            http = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(sim, lock, control))
+            http = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(sim, lock, control, room_key))
             threading.Thread(target=http.serve_forever, daemon=True).start()
         except OSError as e:
             print(f"[!] Cannot open port {args.port} ({e}). Commands over HTTP are off.")
@@ -344,6 +362,8 @@ def main(argv=None):
     print(f"  readings -> {'(not sent)' if args.no_send else args.server}")
     if http:
         print(f"  commands <- http://127.0.0.1:{args.port}  (POST /command, /faults, GET /state)")
+        if not args.device_secret:
+            print("  [!] no AKLIMA_DEVICE_SECRET: every command is refused (401)")
     if not args.no_console:
         print("  type 'help' for commands")
         threading.Thread(target=console_thread, args=(sim, lock, control), daemon=True).start()

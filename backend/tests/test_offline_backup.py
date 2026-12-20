@@ -3,6 +3,7 @@
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -74,7 +75,7 @@ class TestOfflineBackup(unittest.TestCase):
         night = backup["night_shutdown"]
         self.assertFalse(backup["computer_room"])
         self.assertFalse(backup["monitoring_only"])
-        self.assertIn("T", backup["server_time"])
+        self.assertLess(abs(backup["server_epoch"] - time.time()), 60)
         self.assertEqual((night["active"], night["closing_time"], night["reconnect_time"]), (True, "22:00", "06:00"))
         self.assertEqual(night["closing_exceptions"], {"2026-12-18": "23:30"})  # רק השבוע הקרוב
         self.assertEqual((night["except_computer_rooms"], night["auto_restart_check_min"]), (True, 15))
