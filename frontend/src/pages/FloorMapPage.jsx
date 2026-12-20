@@ -7,7 +7,7 @@ import { apiGet } from "../api.js";
 import { useLiveRooms } from "../live.js";
 import { formatIls } from "../money.js";
 import { useAuth } from "../useAuth.jsx";
-import RoomCard, { Legend } from "../components/RoomCard.jsx";
+import RoomCard, { Legend, roomMatches } from "../components/RoomCard.jsx";
 import "./FloorMapPage.css";
 
 const FLOORS_REFRESH_MS = 2000;
@@ -140,6 +140,7 @@ export default function FloorMapPage() {
   const floors = useFloors(rooms);
   // הקומה נשמרת בכתובת, כדי שחזרה ממסך החדר תגיע לאותה קומה
   const [params, setParams] = useSearchParams();
+  const [statusFilter, setStatusFilter] = useState(null);
 
   const selected = floors?.find((f) => String(f.floor) === params.get("floor")) ?? floors?.[0];
   const allRooms = Object.values(rooms);
@@ -147,6 +148,7 @@ export default function FloorMapPage() {
   const loading = floors === null || (floors.length > 0 && allRooms.length === 0);
   const floorRooms = allRooms
     .filter((r) => r.floor === selected?.floor)
+    .filter((r) => roomMatches(r, statusFilter))
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
   function floorName(floor) {
@@ -176,7 +178,10 @@ export default function FloorMapPage() {
                   key={floor}
                   type="button"
                   aria-pressed={floor === selected.floor}
-                  onClick={() => setParams({ floor }, { replace: true })}
+                  onClick={() => {
+                    setParams({ floor }, { replace: true });
+                    setStatusFilter(null);
+                  }}
                 >
                   {floorName(floor)}
                 </button>
@@ -191,13 +196,14 @@ export default function FloorMapPage() {
                 {selected.acs_running_in_empty_rooms} בחדרים ריקים
               </p>
             </div>
-            <Legend />
+            <Legend active={statusFilter} onSelect={setStatusFilter} />
           </div>
           <div className="room-grid">
             {floorRooms.map((room) => (
               <RoomCard key={room.id} room={room} />
             ))}
           </div>
+          {statusFilter && floorRooms.length === 0 && <p className="legend-empty">אין מזגנים בסטטוס זה בקומה</p>}
         </>
       )}
     </div>

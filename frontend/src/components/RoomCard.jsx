@@ -36,11 +36,39 @@ export function temperatureText(temperature) {
   return temperature === null ? "לא ידוע" : `${temperature.toFixed(1)}°`;
 }
 
+function roomState(room) {
+  const allFaulty = room.acs.length > 0 && room.acs.every((ac) => ac.status === "faulty");
+  const runningEmpty = room.presence === false && room.acs_running > 0;
+  return { allFaulty, runningEmpty };
+}
+
+export function roomMatches(room, status) {
+  const { allFaulty, runningEmpty } = roomState(room);
+  switch (status) {
+    case "on":
+      return !allFaulty && !runningEmpty && room.acs_running > 0;
+    case "empty":
+      return !allFaulty && runningEmpty;
+    case "fault":
+      return allFaulty;
+    case "off":
+      return !allFaulty && !runningEmpty && room.acs_running === 0;
+    case "stale":
+      return room.sensors_stale;
+    case "suspect":
+    case "faulty":
+      return room.acs.some((ac) => ac.status === status);
+    case "check":
+      return room.acs.some((ac) => ac.needs_check);
+    default:
+      return true;
+  }
+}
+
 // כרטיס של חדר אחד במפת הקומות (#18, בעיצוב של #108). room: חדר כמו שהוא מגיע מ-useLiveRooms.
 export default function RoomCard({ room }) {
   const { id, presence, temperature, sensors_stale, acs_running, acs } = room;
-  const allFaulty = acs.length > 0 && acs.every((ac) => ac.status === "faulty");
-  const runningEmpty = presence === false && acs_running > 0;
+  const { allFaulty, runningEmpty } = roomState(room);
 
   let cardClass = "room-card";
   if (allFaulty) cardClass += " room-all-faulty";
@@ -111,18 +139,29 @@ function RoomStatus({ allFaulty, runningEmpty, acsRunning }) {
 }
 
 // מקרא: מסביר את הצבעים ואת הסימונים של הכרטיס, עם אותם טקסטים וצבעים
-export function Legend() {
+export function Legend({ active, onSelect }) {
+  const item = (status, content) => (
+    <button
+      type="button"
+      className="legend-item"
+      aria-pressed={active === status}
+      onClick={() => onSelect(active === status ? null : status)}
+    >
+      {content}
+    </button>
+  );
+
   return (
     <div className="legend">
-      <span className="room-status st-on">פועל</span>
-      <span className="room-status st-empty">דולק בחדר ריק</span>
-      <span className="room-status st-fault">תקלה</span>
-      <span className="room-status st-off">כבוי</span>
+      {item("on", <span className="room-status st-on">פועל</span>)}
+      {item("empty", <span className="room-status st-empty">דולק בחדר ריק</span>)}
+      {item("fault", <span className="room-status st-fault">תקלה</span>)}
+      {item("off", <span className="room-status st-off">כבוי</span>)}
       <span className="legend-sep" aria-hidden="true" />
-      <Mark type="suspect" />
-      <Mark type="faulty" />
-      <Mark type="check" />
-      <Mark type="stale" />
+      {item("suspect", <Mark type="suspect" />)}
+      {item("faulty", <Mark type="faulty" />)}
+      {item("check", <Mark type="check" />)}
+      {item("stale", <Mark type="stale" />)}
     </div>
   );
 }
