@@ -14,16 +14,16 @@
   }
 }
 
-.waste-meter {
+.saved-meter {
   padding: 8px 12px;
-  border: 1px solid #1b7f3b;
+  border: 1px solid #8a8a8a;
 }
 
-.waste-meter.wasting {
-  border-color: #b00020;
+.saved-meter.saving {
+  border-color: #1b7f3b;
 }
 
-.waste-meter strong {
+.saved-meter strong {
   font-size: 1.3em;
 }
 
