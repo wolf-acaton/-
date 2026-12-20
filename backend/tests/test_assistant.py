@@ -20,7 +20,7 @@ from decision_log import record_decision
 from faults import apply_action, create_fault
 
 try:
-    from fastapi.testclient import TestClient
+    from tests.device_auth import DeviceClient as TestClient
 except ImportError:  # בלי fastapi מותקן רצות רק בדיקות הלוגיקה
     TestClient = None
 

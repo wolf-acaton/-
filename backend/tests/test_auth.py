@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 
 from auth.permissions import can_control_room, can_see_room
 from db.database import connect

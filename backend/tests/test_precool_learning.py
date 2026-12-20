@@ -155,7 +155,7 @@ class ComparisonTest(PrecoolLearningBase):
 class SwitchAndTableApiTest(PrecoolLearningBase):
     def setUp(self):
         super().setUp()
-        from fastapi.testclient import TestClient
+        from tests.device_auth import DeviceClient as TestClient
         from main import app
         self.client = TestClient(app)
         res = self.client.post("/api/login", json={"username": "caretaker", "password": "1234"})

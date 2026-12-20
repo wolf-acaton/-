@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -7,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api import (acs, alerts, assistant, auth, cleaning, commands, decisions, faults, live, reports, rooms, savings,
                  sensors, settings, timetable, users, weather)
 from db.upgrade import upgrade
+from device_keys import SECRET_ENV
 
 
 @asynccontextmanager
@@ -14,6 +16,9 @@ async def lifespan(app):
     # מסד ישן אחרי git pull: מוסיפים מה שחסר (טבלאות, עמודות, כללים, הגדרות), בלי למחוק נתונים
     for change in upgrade():
         logging.getLogger("uvicorn.error").info("db.upgrade: %s", change)
+    if not os.environ.get(SECRET_ENV):
+        logging.getLogger("uvicorn.error").warning(
+            "%s is not set: every sensor reading will be rejected (401). See README, section device keys.", SECRET_ENV)
     yield
 
 
