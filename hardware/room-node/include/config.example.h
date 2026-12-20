@@ -49,8 +49,10 @@
 // The server sends commands to this controller here: POST http://<controller IP>:8100/command
 // (the same address and format as the simulator, hardware/simulator).
 #define COMMAND_PORT 8100
-// Optional: if not empty, a command must carry the header  X-Aklima-Token: <this value>
-#define COMMAND_TOKEN ""
+// The command key of this room (issue #115): the controller obeys only commands signed with it.
+// Every room has its own key, calculated by the server. Empty = every command is refused.
+// It is NOT the key of the sensor readings: this one is never sent over the network.
+#define COMMAND_KEY ""
 // After a command, send a reading this many seconds later, so the server can see
 // in the sensor next to the AC whether the AC really obeyed (spec 6.6).
 #define VERIFY_DELAY_SEC 180

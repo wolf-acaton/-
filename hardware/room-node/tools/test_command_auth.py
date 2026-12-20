@@ -40,6 +40,16 @@ EXPECTED = "6d3a88f38c95d46a87955420ea3d959acc82dabaf98c7c0d68284b3993b6b333"
 
 
 class TestSignature(unittest.TestCase):
+    def test_server_and_simulator_calculate_the_same_command_key(self):
+        # printf 'command:101' | openssl dgst -sha256 -hmac test-secret
+        expected = "2b0e89f3028d77b856c6a90d7a72e902353d80ee62589286dec203a655cb3adb"
+        self.assertEqual(server.command_key("101", "test-secret"), expected)
+        self.assertEqual(command_auth.command_key("101", "test-secret"), expected)
+        self.assertNotEqual(server.command_key("102", "test-secret"), expected)
+        for secret in (None, ""):
+            with self.assertRaises(ValueError):
+                server.command_key("101", secret)
+
     def test_server_and_simulator_calculate_the_same(self):
         expected = {"X-Aklima-Time": str(NOW), "X-Aklima-Signature": EXPECTED}
         self.assertEqual(server.signed_headers("test-key-101", BODY, now=NOW), expected)

@@ -34,11 +34,9 @@ def build_relay_command(ac_id, action):
     return {"ac_id": ac_id, "action": action, "channel": "relay"}
 
 
-def send(target, body, token=None, timeout=5, key=None):
+def send(target, body, key=None, timeout=5):
     """POST the command. Returns (status code, answer as dict)."""
     headers = {"Content-Type": "application/json"}
-    if token:
-        headers["X-Aklima-Token"] = token
     data = json.dumps(body).encode("utf-8")
     if key:
         headers.update(signed_headers(key, data))
@@ -56,13 +54,12 @@ def main(argv=None):
     p.add_argument("ac_id", help='e.g. "101-A"')
     p.add_argument("action", choices=["on", "off"], help="on = power to the AC, off = disconnect it")
     p.add_argument("--to", default=SIMULATOR, help=f"controller address (default: simulator, {SIMULATOR})")
-    p.add_argument("--token", help="X-Aklima-Token, if COMMAND_TOKEN is set in config.h")
-    p.add_argument("--key", help="the key of the room: signs the command like the server does (#115)")
+    p.add_argument("--key", help="COMMAND_KEY of the room: signs the command like the server does (#115)")
     args = p.parse_args(argv)
 
     body = build_relay_command(args.ac_id, args.action)
     try:
-        code, answer = send(args.to, body, args.token, key=args.key)
+        code, answer = send(args.to, body, args.key)
     except (urllib.error.URLError, OSError) as e:
         print(f"Cannot reach {args.to}: {e}")
         print("Is the simulator / the board running? For a board, is it on the same network?")
