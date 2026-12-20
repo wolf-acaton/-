@@ -1,0 +1,260 @@
+/* מסך הכללים וההגדרות (#14), בעיצוב של #108: קבוצות בכרטיסים, צפייה ועריכה */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-intro h1 {
+  margin: 0;
+}
+
+.settings-intro p,
+.settings-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 22px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.settings-card.is-editing {
+  border: 2px solid #9fcbd4;
+  box-shadow: 0 0 0 4px rgba(43, 130, 153, 0.08), var(--shadow);
+}
+
+.settings-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.settings-card-head h2 {
+  margin: 0;
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.settings-actions-bottom {
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #edf2f3;
+}
+
+.settings-page button.primary {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+
+.settings-page button.primary:hover:not(:disabled) {
+  background: var(--teal-2);
+  border-color: var(--teal-2);
+}
+
+.settings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-list > li {
+  padding: 11px 0;
+  border-bottom: 1px solid #edf2f3;
+}
+
+.settings-list > li:last-child {
+  border-bottom: none;
+}
+
+.settings-list > li.is-changed {
+  background: var(--teal-softer);
+  margin: 0 -10px;
+  padding: 11px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-list .error {
+  margin: 6px 26px 0 0;
+  font-size: 13px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on);
+  flex-shrink: 0;
+  margin-top: 7px;
+}
+
+.dot.off {
+  background: var(--off);
+}
+
+/* הגדרה: שם משמאל, ערך מודגש */
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.setting-row .dot {
+  margin-top: 0;
+}
+
+.setting-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-value {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+/* כלל: נקודה או מתג, שם, קוד, והערכים בשורה */
+.rule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rule-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.rule-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rule-title strong {
+  font-weight: 600;
+}
+
+.rule-code {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--on);
+  background: var(--teal-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.rule-code.off {
+  color: var(--faint);
+  background: #eef1f1;
+}
+
+.rule-row.is-off .rule-title strong {
+  color: var(--faint);
+}
+
+.rule-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rule-values strong {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.rule-values label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-page input[type="number"],
+.settings-page input[type="time"],
+.settings-page input[type="date"] {
+  direction: ltr;
+  width: 6.5em;
+  padding: 5px 8px;
+  text-align: center;
+}
+
+.settings-page input[type="text"] {
+  padding: 5px 10px;
+}
+
+/* מתג להפעלה ולכיבוי של כלל */
+.switch {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--teal);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: left 0.15s, right 0.15s;
+}
+
+.switch.off {
+  background: var(--off);
+}
+
+.switch.off::after {
+  left: auto;
+  right: 3px;
+}
+
+.settings-page .switch:hover:not(:disabled) {
+  background: var(--teal-2);
+}
+
+.settings-page .switch.off:hover:not(:disabled) {
+  background: #b3bfc1;
+}
+
+.settings-card .settings-table {
+  margin: 8px 0 0;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

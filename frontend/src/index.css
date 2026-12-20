@@ -93,6 +93,100 @@ button[type="submit"]:hover:not(:disabled) {
   border-color: var(--teal-2);
 }
 
+/* ---------- כפתורים ומבנה משותפים לכל המסכים (#108) ---------- */
+
+button.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--teal-2);
+  border-color: var(--teal-2);
+}
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+button.ghost:hover:not(:disabled) {
+  background: var(--teal-softer);
+  border-color: transparent;
+}
+button.sm {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.page-head h1 {
+  margin: 0;
+}
+.page-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.chips button.on,
+.chips button.on:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.segmented button {
+  padding: 5px 13px;
+  font-size: 13px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+.segmented button.on,
+.segmented button.on:hover {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.faint {
+  color: var(--faint);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 input,
 select,
 textarea {
@@ -492,8 +586,16 @@ input[type="radio"] {
 /* ---------- טפסים ---------- */
 
 .add-fault {
-  max-width: 400px;
-  margin-top: 24px;
+  max-width: 520px;
+}
+
+.add-fault h2 {
+  margin: 0 0 4px;
+}
+
+.add-fault p {
+  margin: 0 0 16px;
+  color: var(--muted);
 }
 
 .add-fault label {
@@ -508,6 +610,15 @@ input[type="radio"] {
   width: 100%;
   margin-top: 4px;
   padding: 8px 12px;
+}
+
+.add-fault-acs {
+  margin-bottom: 16px;
+}
+
+.add-fault-label {
+  display: block;
+  margin-bottom: 6px;
 }
 
 .user-form {
@@ -531,32 +642,201 @@ input[type="radio"] {
   z-index: 100;
 }
 
+/* ---------- חלון התראה שצריך להחליט עליה (#108) ---------- */
+
 .popup {
   background: var(--card);
-  padding: 24px 26px;
-  min-width: 320px;
-  max-width: 480px;
-  border-radius: var(--radius);
-  border: 1px solid #f0dcb4;
-  box-shadow: 0 14px 44px rgba(13, 42, 52, 0.2);
+  width: min(440px, calc(100vw - 32px));
+  padding: 24px 26px 22px;
+  border-radius: 22px;
+  border-top: 5px solid var(--empty);
+  box-shadow: 0 20px 60px rgba(13, 42, 52, 0.3);
+}
+
+.popup-red {
+  border-top-color: var(--fault);
+}
+
+.popup-teal {
+  border-top-color: var(--teal-3);
+}
+
+.popup-green {
+  border-top-color: var(--ok);
+}
+
+.popup-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.popup h2 {
+  margin: 0;
+  font-size: 19px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup-room {
+  font-size: 14px;
+  color: var(--teal);
+}
+
+.popup-message {
+  margin: 16px 0 0;
+  line-height: 1.6;
+  color: var(--text);
 }
 
 .popup-buttons {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   margin-top: 18px;
-}
-
-.popup-buttons button:first-child {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
+  flex-wrap: wrap;
 }
 
 .countdown {
-  font-size: 1.1em;
+  margin-top: 14px;
+  background: var(--teal-softer);
+  border-radius: 15px;
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.countdown strong {
+  font-size: 28px;
   font-weight: 600;
   color: var(--empty-text);
+}
+
+.popup-more {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* ---------- אייקון לפי סוג ההתראה ---------- */
+
+.alert-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.alert-icon-lg {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+
+.alert-amber {
+  background: var(--empty-soft);
+  color: var(--empty-text);
+}
+
+.alert-red {
+  background: var(--fault-soft);
+  color: var(--fault-text);
+}
+
+.alert-teal {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.alert-green {
+  background: #e3f3ea;
+  color: #256b47;
+}
+
+/* ---------- התראות לידיעה: בפינה, מתחת לפעמון ---------- */
+
+.toasts {
+  position: fixed;
+  top: 66px;
+  left: 28px;
+  width: 330px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 90;
+}
+
+.toast {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  box-shadow: 0 10px 30px rgba(13, 42, 52, 0.14);
+  animation: toast-in 0.25s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.toast-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.toast-room {
+  margin-inline-start: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--teal);
+}
+
+.toast-close,
+.toast-close:hover:not(:disabled) {
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: var(--faint);
+}
+
+.toast-more {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
+  background: #dcecef;
+  border-radius: 999px;
+  padding: 7px 14px;
+  text-decoration: none;
 }
 
 tr.unread td {
@@ -580,55 +860,9 @@ tr.inactive td {
 }
 
 .popup-urgent {
-  border: 3px solid var(--fault);
+  border-top-color: var(--fault);
 }
 
 .main tr.urgent td {
   background: var(--fault-soft);
-}
-
-.toast-stack {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 95;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 340px;
-}
-
-.toast {
-  position: relative;
-  background: var(--card);
-  padding: 12px 16px 12px 36px;
-  border-radius: var(--radius);
-  border: 1px solid #f0dcb4;
-  box-shadow: 0 8px 24px rgba(13, 42, 52, 0.15);
-}
-
-.toast p {
-  margin: 6px 0 0;
-}
-
-.toast-room {
-  margin-inline-start: 8px;
-  color: var(--faint);
-}
-
-.toast-close {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  border: none;
-  background: none;
-  font-size: 1.2em;
-  cursor: pointer;
-  padding: 2px 6px;
-}
-
-.toast-buttons {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
 }

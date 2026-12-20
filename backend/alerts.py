@@ -66,25 +66,32 @@ def _recipients(conn, targets, room):
     return seen
 
 
-def _evening_starts(conn, room):
-    if room is not None and room["grade_id"] is not None:
-        row = conn.execute("SELECT day_end_time FROM grades WHERE id = ?", (room["grade_id"],)).fetchone()
-        if row is not None:
-            return row["day_end_time"]
-    row = conn.execute("SELECT MAX(day_end_time) AS t FROM grades").fetchone()
-    return row["t"] if row else None
+def _evening_starts(conn, room, day):
+    """הערב מתחיל אחרי השיעור האחרון באותו יום, לפי מערכת השעות.
+
+    קודם השיעור האחרון בחדר עצמו. בחדר שאין בו שיעור באותו יום (למשל חדר מחשבים),
+    השיעור האחרון בכל הסמינר. ביום בלי שיעורים בכלל אין "ערב" לפי שעת סיום.
+    """
+    query = "SELECT MAX(end_time) AS t FROM lessons WHERE date = ? AND is_cancelled = 0"
+    if room is not None:
+        row = conn.execute(query + " AND room_id = ?", (day, room["id"])).fetchone()
+        if row["t"]:
+            return row["t"][:5]
+    row = conn.execute(query, (day,)).fetchone()
+    return row["t"][:5] if row["t"] else None
 
 
 def is_evening_for_room(conn, room, timestamp):
     rule = conn.execute("SELECT is_active FROM rules WHERE code = ?", (EVENING_RULE,)).fetchone()
     if rule is None or not rule["is_active"]:
         return False
-    hhmm = datetime.fromisoformat(timestamp).strftime("%H:%M")
+    moment = datetime.fromisoformat(timestamp)
+    hhmm = moment.strftime("%H:%M")
     row = conn.execute("SELECT value FROM settings WHERE key = 'evening_ends'").fetchone()
     ends = row["value"] if row else DEFAULT_EVENING_ENDS
     if hhmm < ends:
         return True
-    starts = _evening_starts(conn, room)
+    starts = _evening_starts(conn, room, moment.date().isoformat())
     return starts is not None and hhmm >= starts
 
 

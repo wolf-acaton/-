@@ -1,4 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { apiGet, apiPost } from "./api.js";
 import { liveUrl } from "./live.js";
 
@@ -43,10 +50,16 @@ export function alertLabel(type) {
 
 const AlertsContext = createContext(null);
 
+const MAX_TOASTS = 2;
+const TOAST_MS = 8000;
+const SOUND_GAP_MS = 10000;
+
 export function AlertsProvider({ token, children }) {
   const [unread, setUnread] = useState(0);
   const [popups, setPopups] = useState([]);
+  const [toasts, setToasts] = useState([]);
   const [version, setVersion] = useState(0);
+  const lastSound = useRef(0);
 
   const refreshUnread = useCallback(() => {
     apiGet("/api/alerts/unread-count")
@@ -58,6 +71,41 @@ export function AlertsProvider({ token, children }) {
     refreshUnread();
     setVersion((v) => v + 1);
   }, [refreshUnread]);
+
+  // התראה שלא צריך להחליט עליה: הודעה קטנה בפינה (#108). מוצגות רק שתי האחרונות, השאר נספרות ב"ועוד".
+  // כל הודעה נעלמת אחרי TOAST_MS, והיא נשארת ברשימה במסך ההתראות ובפעמון.
+  // צליל אחד לכל רצף, לא לכל התראה.
+  const addToast = useCallback((alert) => {
+    setToasts((prev) => [...prev, alert]);
+    if (Date.now() - lastSound.current > SOUND_GAP_MS) {
+      lastSound.current = Date.now();
+      playAlertSound(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (toasts.length === 0) return undefined;
+    const oldest = Math.min(...toasts.map((t) => t.shownAt));
+    const timer = setTimeout(
+      () =>
+        setToasts((prev) =>
+          prev.filter((t) => Date.now() - t.shownAt < TOAST_MS),
+        ),
+      Math.max(0, oldest + TOAST_MS - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [toasts]);
+
+  const closeToast = useCallback(
+    async (alertId) => {
+      setToasts((prev) => prev.filter((a) => a.id !== alertId));
+      await apiPost(`/api/alerts/${alertId}/read`, {}).catch(() => {});
+      changed();
+    },
+    [changed],
+  );
+
+  const clearToasts = useCallback(() => setToasts([]), []);
 
   useEffect(() => {
     if (!token) return undefined;
@@ -74,7 +122,12 @@ export function AlertsProvider({ token, children }) {
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "alert") {
-          setPopups((prev) => [...prev, { ...msg.alert, shownAt: Date.now() }]);
+          const alert = { ...msg.alert, shownAt: Date.now() };
+          if (alert.needs_response || isUrgentType(alert)) {
+            setPopups((prev) => [...prev, alert]);
+          } else {
+            addToast(alert);
+          }
           changed();
         }
       };
@@ -86,7 +139,7 @@ export function AlertsProvider({ token, children }) {
       clearTimeout(retry);
       if (socket) socket.close();
     };
-  }, [token, refreshUnread, changed]);
+  }, [token, refreshUnread, changed, addToast]);
 
   const closePopup = useCallback(
     async (alertId) => {
@@ -104,13 +157,25 @@ export function AlertsProvider({ token, children }) {
         changed();
       };
       try {
-        const result = await apiPost(`/api/alerts/${alertId}/respond`, { choice });
+        const result = await apiPost(`/api/alerts/${alertId}/respond`, {
+          choice,
+        });
         close();
         return result;
       } catch (error) {
         if (error.status === 409) close(); // מישהי אחרת כבר ענתה. מה שהיא בחרה מופיע במסך ההתראות
         throw error;
       }
+    },
+    [changed],
+  );
+
+  const markAllRead = useCallback(
+    async (alertIds) => {
+      await Promise.all(
+        alertIds.map((id) => apiPost(`/api/alerts/${id}/read`, {})),
+      );
+      changed();
     },
     [changed],
   );
@@ -123,8 +188,22 @@ export function AlertsProvider({ token, children }) {
     [changed],
   );
 
-  const value = { unread, popups, version, closePopup, respond, markRead };
-  return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>;
+  const value = {
+    unread,
+    popups,
+    toasts: toasts.slice(-MAX_TOASTS),
+    extra: Math.max(0, toasts.length - MAX_TOASTS),
+    version,
+    closePopup,
+    closeToast,
+    clearToasts,
+    respond,
+    markRead,
+    markAllRead,
+  };
+  return (
+    <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>
+  );
 }
 
 export function useAlerts() {
@@ -141,7 +220,10 @@ export function playAlertSound(urgent = false) {
       const gain = ctx.createGain();
       osc.frequency.value = urgent ? 1175 : 880;
       gain.gain.setValueAtTime(0.2, ctx.currentTime + start);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + 0.3);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        ctx.currentTime + start + 0.3,
+      );
       osc.connect(gain).connect(ctx.destination);
       osc.start(ctx.currentTime + start);
       osc.stop(ctx.currentTime + start + 0.3);

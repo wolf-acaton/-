@@ -42,7 +42,7 @@ COMPUTER_ROOMS = 8
 
 USERS = [
     # name, username, role, grade name (for a secretary)
-    ("יוסף כהן", "caretaker", "caretaker", None),
+    ("יהודה שרטר", "caretaker", "caretaker", None),
     ("רחל לוי", "secretary_d", "secretary", "ד׳"),
     ("שרה כץ", "secretary_h", "secretary", "ה׳"),
     ("מרים פרידמן", "secretary_v", "secretary", "ו׳"),
@@ -94,7 +94,7 @@ RULES = [
     ("BR-19a", "מערכת השעות לא זמינה", "A",
      {"use_last_version": True}, 1, None),
     ("BR-20a", "תחילת הערב", "A",
-     {"from": "grade_day_end_time"}, 1, "השעה לכל שנתון בטבלת השנתונים. ערכי דמה, לאסוף"),
+     {"from": "last_lesson"}, 1, "אחרי השיעור האחרון באותו יום, לפי מערכת השעות"),
     ("BR-21", "הכפתור \"להשאיר פועל\"", "A",
      {"valid_until": "end_of_lesson"}, 1, None),
     ("BR-14", "חשד לתקלה", "B",

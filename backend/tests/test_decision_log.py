@@ -121,7 +121,7 @@ class TestDecisionLog(unittest.TestCase):
             self.assertEqual(len(get_decisions(conn, room_id="101")), 2)
             self.assertEqual(len(get_decisions(conn, source="remote")), 1)
             self.assertEqual(len(get_decisions(conn, since="2026-12-17T08:05:00")), 2)
-            self.assertEqual(get_decisions(conn, source="dashboard")[0]["user_name"], "יוסף כהן")
+            self.assertEqual(get_decisions(conn, source="dashboard")[0]["user_name"], "יהודה שרטר")
 
 
 if __name__ == "__main__":

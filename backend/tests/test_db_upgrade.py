@@ -76,6 +76,16 @@ class TestDbUpgrade(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         self.assertEqual(upgrade(self.path), [])
 
+    def test_evening_rule_moves_from_grade_end_time_to_last_lesson(self):
+        with connect(self.path) as conn:
+            conn.execute("""UPDATE rules SET params = '{"from": "grade_day_end_time"}', note = 'ישן' """
+                         "WHERE code = 'BR-20a'")
+        self.assertIn("עודכן כלל BR-20a: from = last_lesson", upgrade(self.path))
+        (params, note), = self.sql("SELECT params, note FROM rules WHERE code = 'BR-20a'")
+        self.assertEqual(json.loads(params), {"from": "last_lesson"})
+        self.assertIn("מערכת השעות", note)
+        self.assertEqual(upgrade(self.path), [])
+
     def test_no_database_file_is_left_alone(self):
         missing = Path(self.tmp) / "none.db"
         self.assertEqual(upgrade(missing), [])

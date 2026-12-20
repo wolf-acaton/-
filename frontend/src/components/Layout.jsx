@@ -4,7 +4,7 @@ import ServerStatus from "./ServerStatus.jsx";
 import OutsideTemp from "./OutsideTemp.jsx";
 import AlertBell from "./AlertBell.jsx";
 import AlertPopup from "./AlertPopup.jsx";
-import AlertToast from "./AlertToast.jsx";
+import AlertToasts from "./AlertToasts.jsx";
 import Mizi, { MIZI_ROLES } from "./Mizi.jsx";
 import { canOpen } from "../navigation.js";
 import { useAuth } from "../useAuth.jsx";
@@ -32,8 +32,8 @@ export default function Layout() {
           </main>
         </div>
       </div>
+      {showAlerts && <AlertToasts />}
       {showAlerts && <AlertPopup />}
-      {showAlerts && <AlertToast />}
       {showMizi && <Mizi key={user.id} />}
     </AlertsProvider>
   );

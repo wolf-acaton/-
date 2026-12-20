@@ -13,9 +13,189 @@
 }
 
 .ac-search input {
-  padding: 6px 8px;
+  width: 13em;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: #fff;
   font: inherit;
-  width: 12em;
+}
+
+/* ---------- רשימת המזגנים: קומה ← חדרים ← מזגנים (#108) ---------- */
+
+.ac-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ac-head-tools .ac-search {
+  margin: 0;
+}
+
+.ac-add-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+.ac-add-card h2 {
+  margin-top: 0;
+}
+
+.ac-floors {
+  margin-bottom: 16px;
+}
+
+.ac-rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.ac-room {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.ac-room-faulty {
+  border-color: #f2c9c5;
+}
+
+.ac-room-suspect {
+  border-color: #f0dcb4;
+}
+
+.ac-room.is-open {
+  box-shadow: var(--shadow-2);
+}
+
+.ac-room-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+
+.ac-room-head:hover:not(:disabled) {
+  background: var(--teal-softer);
+  border-color: transparent;
+}
+
+.ac-room-faulty .ac-room-head {
+  background: linear-gradient(180deg, #fff5f4, #fff);
+}
+
+.ac-room-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ac-room-count {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.ac-flag-faulty {
+  color: var(--fault-text);
+  font-weight: 600;
+}
+
+.ac-flag-suspect {
+  color: var(--empty-text);
+  font-weight: 600;
+}
+
+.ac-room-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.ac-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+
+.ac-dot-suspect {
+  background: var(--empty);
+}
+
+.ac-dot-faulty {
+  background: var(--fault);
+}
+
+.ac-room-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px 8px;
+  border-top: 1px solid #edf2f3;
+}
+
+.ac-room-list a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.ac-room-list a:hover {
+  background: var(--teal-softer);
+}
+
+.ac-row-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ac-row-role {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.ac-row-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ac-status-faulty {
+  color: var(--fault-text);
+}
+
+.ac-status-suspect {
+  color: var(--empty-text);
 }
 
 .ac-search button,

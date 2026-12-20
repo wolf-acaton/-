@@ -52,6 +52,6 @@ export const PARAM_LABELS = {
 export const REFERENCE_LABELS = {
   closing_time: "שעת הסגירה (בהגדרות)",
   night_reconnect_time: "שעת החיבור בבוקר (בהגדרות)",
-  grade_day_end_time: "שעת הסיום של כל שנתון",
+  last_lesson: "סוף השיעור האחרון באותו יום (לפי מערכת השעות)",
   end_of_lesson: "סוף השיעור",
 };

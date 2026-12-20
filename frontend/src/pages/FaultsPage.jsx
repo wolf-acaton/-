@@ -1,10 +1,12 @@
-// רשימת התקלות (אישיו #27). כולן צופות (השרת מסנן למזכירה את השנתון שלה), רק אב הבית משנה.
+// רשימת התקלות (אישיו #27, עיצוב #108). כולן צופות (השרת מסנן למזכירה את השנתון שלה), רק אב הבית משנה.
 // השרת קובע אילו כפתורים מותרים לכל תקלה (actions, can_repair) ומה לא טופל בזמן (overdue).
+// כל תקלה מוצגת ככרטיס: מה, איפה, סטטוס, ובשורה התחתונה הפעולות.
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiPost } from "../api.js";
 import AddFaultForm from "../components/AddFaultForm.jsx";
+import { Icon } from "../components/Icons.jsx";
 import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
 import { usePolling } from "../usePolling.js";
@@ -21,13 +23,19 @@ const STATUS_FILTERS = [
   { label: "הכול, כולל סגורות", query: { include_closed: "true" } },
 ];
 
+const KIND_FILTERS = [
+  { label: "הכול", value: "" },
+  { label: "מזגנים", value: "ac" },
+  { label: "חיישנים", value: "sensor" },
+];
+
 const ACTION_LABELS = {
   confirm: "מאשר תקלה",
   false_alarm: "התראת שווא",
   start_work: "בטיפול",
 };
 
-const SOURCE_LABELS = { auto: "זיהוי אוטומטי", caretaker: "אב הבית" };
+const SOURCE_LABELS = { auto: "זוהתה אוטומטית", caretaker: "אב הבית הוסיף" };
 const CLOSE_LABELS = { fixed: "תוקן", false_alarm: "התראת שווא" };
 const SENSOR_LABELS = { presence: "נוכחות", room_temp: "טמפרטורת החדר" };
 
@@ -35,10 +43,15 @@ export function formatTime(timestamp) {
   return new Date(timestamp).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" });
 }
 
+function formatDay(timestamp) {
+  return new Date(timestamp).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
+}
+
 function today() {
   return new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD לפי השעון המקומי
 }
 
+// משמש גם במסך "מה קורה עכשיו"
 export function Place({ fault }) {
   return (
     <>
@@ -57,13 +70,36 @@ export function Place({ fault }) {
   );
 }
 
+// משמש גם במסך "מה קורה עכשיו"
 export function Status({ fault }) {
   return (
-    <>
+    <span className="fault-pills">
       <span className={`fault-status fault-${fault.status}`}>{fault.status_label}</span>
-      {fault.close_reason && <div>{CLOSE_LABELS[fault.close_reason]}</div>}
-      {fault.reopened && fault.status !== "closed" && <div>נפתחה מחדש: התיקון לא הצליח</div>}
-      {fault.overdue && <div className="fault-overdue-text">⚠ לא טופלה בזמן</div>}
+      {fault.close_reason && <span className="fault-status fault-closed">{CLOSE_LABELS[fault.close_reason]}</span>}
+      {fault.reopened && fault.status !== "closed" && <span className="fault-status fault-reopened">נפתחה מחדש</span>}
+      {fault.overdue && <span className="fault-status fault-late">לא טופלה בזמן</span>}
+    </span>
+  );
+}
+
+function Title({ fault }) {
+  if (fault.kind === "ac") {
+    return (
+      <>
+        מזגן{" "}
+        <Link to={`/ac/${encodeURIComponent(fault.ac_tag)}`}>
+          <bdi dir="ltr">{fault.ac_tag}</bdi>
+        </Link>
+        {" · "}
+        <Link to={`/rooms/${fault.room_id}`}>חדר {fault.room_id}</Link>
+      </>
+    );
+  }
+  return (
+    <>
+      חיישן {SENSOR_LABELS[fault.sensor] ?? fault.sensor}
+      {" · "}
+      <Link to={`/rooms/${fault.room_id}`}>חדר {fault.room_id}</Link>
     </>
   );
 }
@@ -81,29 +117,34 @@ function RepairForm({ busy, onSave, onCancel }) {
     });
   }
   return (
-    <form className="repair-form" onSubmit={submit}>
-      <label className="repair-work">
-        מה תוקן
-        <input name="work_done" required maxLength={500} autoFocus />
-      </label>
-      <label>
-        עלות (₪)
-        <input name="cost" type="number" min="0" step="any" />
-      </label>
-      <label>
-        שם הטכנאי
-        <input name="technician" maxLength={100} />
-      </label>
-      <label>
-        תאריך
-        <input name="date" type="date" required defaultValue={today()} max={today()} />
-      </label>
-      <button type="submit" disabled={busy}>
-        שמירת התיקון
-      </button>
-      <button type="button" onClick={onCancel} disabled={busy}>
-        ביטול
-      </button>
+    <form className="fault-panel repair-form" onSubmit={submit}>
+      <div className="fault-panel-title">רישום תיקון</div>
+      <div className="repair-fields">
+        <label className="repair-work">
+          מה תוקן
+          <input name="work_done" required maxLength={500} autoFocus />
+        </label>
+        <label>
+          עלות (₪)
+          <input name="cost" type="number" min="0" step="any" />
+        </label>
+        <label>
+          שם הטכנאי
+          <input name="technician" maxLength={100} />
+        </label>
+        <label>
+          תאריך
+          <input name="date" type="date" required defaultValue={today()} max={today()} />
+        </label>
+      </div>
+      <div className="fault-panel-buttons">
+        <button type="submit" disabled={busy}>
+          שמירת התיקון
+        </button>
+        <button type="button" className="ghost" onClick={onCancel} disabled={busy}>
+          ביטול
+        </button>
+      </div>
     </form>
   );
 }
@@ -115,37 +156,46 @@ function TechnicianMessage({ text, onChange, onClose }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      setCopyState("הועתק");
+      setCopyState("הועתק ✓");
     } catch {
       setCopyState("ההעתקה נכשלה. אפשר לסמן את הטקסט ולהעתיק ידנית.");
     }
   }
 
   return (
-    <div className="technician-message">
-      <label>
-        הודעה לטכנאי (אפשר לערוך)
-        <textarea
-          value={text}
-          onChange={(e) => {
-            onChange(e.target.value);
-            setCopyState(""); // מה שהועתק כבר לא זהה לטקסט
-          }}
-          rows={16}
-        />
-      </label>
-      <button type="button" onClick={copy}>
-        העתקה
-      </button>
-      <button type="button" onClick={onClose}>
-        סגירה
-      </button>
-      {copyState && <span role="status">{copyState}</span>}
+    <div className="fault-panel technician-message">
+      <div className="fault-panel-head">
+        <span className="fault-icon fault-icon-teal">
+          <Icon name="message" size={18} />
+        </span>
+        <div>
+          <div className="fault-panel-title">הודעה לטכנאי</div>
+          <div className="fault-sub">נבנתה מנתוני המערכת · אפשר לערוך</div>
+        </div>
+      </div>
+      <textarea
+        aria-label="הודעה לטכנאי"
+        value={text}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setCopyState(""); // מה שהועתק כבר לא זהה לטקסט
+        }}
+        rows={14}
+      />
+      <div className="fault-panel-buttons">
+        <button type="button" className="primary" onClick={copy}>
+          העתקה
+        </button>
+        <button type="button" className="ghost" onClick={onClose}>
+          סגירה
+        </button>
+        {copyState && <span role="status">{copyState}</span>}
+      </div>
     </div>
   );
 }
 
-function FaultRow({ fault, canEdit, reload }) {
+function FaultCard({ fault, canEdit, reload }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [repairing, setRepairing] = useState(false);
@@ -186,64 +236,80 @@ function FaultRow({ fault, canEdit, reload }) {
     send("actions", { action });
   }
 
+  const closed = fault.status === "closed";
+  const tone = closed ? "grey" : fault.status === "suspect" ? "amber" : "red";
+  const hasActions = canEdit && (fault.actions.length > 0 || fault.can_repair || fault.can_prepare_message);
+  const updated = fault.updated_at !== fault.opened_at ? ` · עודכנה ${formatDay(fault.updated_at)}` : "";
+
   return (
-    <Fragment>
-      <tr className={fault.overdue ? "fault-overdue" : undefined}>
-        <td>
-          <Status fault={fault} />
-        </td>
-        <td>
-          <Place fault={fault} />
-        </td>
-        <td className="fault-description">{fault.description}</td>
-        <td>{SOURCE_LABELS[fault.source]}</td>
-        <td>{formatTime(fault.opened_at)}</td>
-        <td>{formatTime(fault.updated_at)}</td>
-        {canEdit && (
-          <td className="fault-actions">
+    <article className={`fault-card fault-card-${tone} ${fault.overdue ? "is-late" : ""}`}>
+      <div className="fault-top">
+        <div className="fault-main">
+          <span className={`fault-icon fault-icon-${tone}`}>
+            <Icon name={fault.kind === "ac" ? "/ac" : "sensor"} size={20} />
+          </span>
+          <div>
+            <div className="fault-title">
+              <Title fault={fault} />
+            </div>
+            <div className="fault-description">{fault.description}</div>
+            <div className="fault-sub">
+              {SOURCE_LABELS[fault.source]} · נפתחה {formatDay(fault.opened_at)}
+              {updated}
+            </div>
+          </div>
+        </div>
+        <Status fault={fault} />
+      </div>
+
+      {hasActions && (
+        <div className="fault-actions">
+          <div className="fault-actions-main">
             {fault.actions.map((action) => (
-              <button key={action} type="button" disabled={busy} onClick={() => act(action)}>
+              <button key={action} type="button" className="sm" disabled={busy} onClick={() => act(action)}>
                 {ACTION_LABELS[action]}
               </button>
             ))}
             {fault.can_repair && !repairing && (
-              <button type="button" disabled={busy} onClick={() => setRepairing(true)}>
+              <button type="button" className="sm" disabled={busy} onClick={() => setRepairing(true)}>
                 רישום תיקון
               </button>
             )}
-            {fault.can_prepare_message && message === null && (
-              <button type="button" disabled={busy} onClick={prepareMessage}>
-                הכן הודעה לטכנאי
-              </button>
-            )}
-            {error && (
-              <div className="error" role="alert">
-                {error}
-              </div>
-            )}
-          </td>
-        )}
-      </tr>
+          </div>
+          {fault.can_prepare_message && message === null && (
+            <button type="button" className="primary sm" disabled={busy} onClick={prepareMessage}>
+              <Icon name="message" size={16} />
+              הכן הודעה לטכנאי
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
+
       {message !== null && fault.can_prepare_message && (
-        <tr>
-          <td colSpan={7}>
-            <TechnicianMessage text={message} onChange={setMessage} onClose={() => setMessage(null)} />
-          </td>
-        </tr>
+        <TechnicianMessage text={message} onChange={setMessage} onClose={() => setMessage(null)} />
       )}
       {repairing && fault.can_repair && (
-        <tr>
-          <td colSpan={7}>
-            <RepairForm
-              busy={busy}
-              onSave={(repair) => send("repairs", repair)}
-              onCancel={() => setRepairing(false)}
-            />
-          </td>
-        </tr>
+        <RepairForm busy={busy} onSave={(repair) => send("repairs", repair)} onCancel={() => setRepairing(false)} />
       )}
-    </Fragment>
+    </article>
   );
+}
+
+function summary(faults, statusIndex) {
+  if (!faults) return "";
+  const count = faults.length;
+  const what = statusIndex === 0 ? (count === 1 ? "תקלה פעילה" : "תקלות פעילות") : count === 1 ? "תקלה" : "תקלות";
+  const parts = [`${count} ${what}`];
+  const reopened = faults.filter((f) => f.reopened && f.status !== "closed").length;
+  if (reopened) parts.push(reopened === 1 ? "אחת נפתחה מחדש" : `${reopened} נפתחו מחדש`);
+  const late = faults.filter((f) => f.overdue).length;
+  if (late) parts.push(late === 1 ? "אחת לא טופלה בזמן" : `${late} לא טופלו בזמן`);
+  return parts.join(" · ");
 }
 
 export default function FaultsPage() {
@@ -252,6 +318,7 @@ export default function FaultsPage() {
   const [statusIndex, setStatusIndex] = useState(0);
   const [kind, setKind] = useState("");
   const [text, setText] = useState("");
+  const [adding, setAdding] = useState(false);
 
   const query = new URLSearchParams({ ...STATUS_FILTERS[statusIndex].query, limit: "1000" });
   if (kind) query.set("kind", kind);
@@ -263,33 +330,71 @@ export default function FaultsPage() {
   );
 
   return (
-    <div>
-      <h1>תקלות</h1>
-      {!canEdit && <p>צפייה בלבד. רק אב הבית יכול לשנות.</p>}
+    <div className="faults-page">
+      <div className="page-head">
+        <div>
+          <h1>תקלות</h1>
+          <p>{canEdit ? summary(faults, statusIndex) : "צפייה בלבד. רק אב הבית יכול לשנות."}</p>
+        </div>
+        {canEdit && !adding && (
+          <button type="button" className="primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} />
+            תקלה חדשה
+          </button>
+        )}
+      </div>
+
+      {adding && (
+        <div className="fault-add-card">
+          <button type="button" className="fault-add-close" aria-label="סגירה" onClick={() => setAdding(false)}>
+            <Icon name="close" size={16} />
+          </button>
+          <AddFaultForm
+            onAdded={() => {
+              setAdding(false);
+              reload();
+            }}
+          />
+        </div>
+      )}
+
       <div className="fault-filters">
-        <label>
-          סטטוס{" "}
-          <select value={statusIndex} onChange={(e) => setStatusIndex(Number(e.target.value))}>
-            {STATUS_FILTERS.map(({ label }, i) => (
-              <option key={label} value={i}>
+        <div className="chips" role="group" aria-label="סטטוס">
+          {STATUS_FILTERS.map(({ label }, i) => (
+            <button
+              key={label}
+              type="button"
+              className={i === statusIndex ? "on" : undefined}
+              aria-pressed={i === statusIndex}
+              onClick={() => setStatusIndex(i)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="fault-filters-side">
+          <div className="segmented" role="group" aria-label="סוג">
+            {KIND_FILTERS.map(({ label, value }) => (
+              <button
+                key={label}
+                type="button"
+                className={value === kind ? "on" : undefined}
+                aria-pressed={value === kind}
+                onClick={() => setKind(value)}
+              >
                 {label}
-              </option>
+              </button>
             ))}
-          </select>
-        </label>
-        <label>
-          סוג{" "}
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">הכול</option>
-            <option value="ac">מזגן</option>
-            <option value="sensor">חיישן</option>
-          </select>
-        </label>
-        <label>
-          חיפוש{" "}
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="חדר, מזגן או תיאור" />
-        </label>
+          </div>
+          <input
+            type="search"
+            className="fault-search"
+            aria-label="חיפוש"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="חיפוש חדר, מזגן או תיאור"
+          />
+        </div>
       </div>
 
       {error && (
@@ -297,29 +402,13 @@ export default function FaultsPage() {
           {error}
         </p>
       )}
-      {!faults && !error && <p>טוענת...</p>}
-      {shown?.length === 0 && <p>אין תקלות להצגה</p>}
-      {shown?.length > 0 && (
-        <table className="faults-table">
-          <thead>
-            <tr>
-              <th>סטטוס</th>
-              <th>מיקום</th>
-              <th>תיאור</th>
-              <th>מקור</th>
-              <th>נפתחה</th>
-              <th>עודכנה</th>
-              {canEdit && <th>פעולות</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((fault) => (
-              <FaultRow key={fault.id} fault={fault} canEdit={canEdit} reload={reload} />
-            ))}
-          </tbody>
-        </table>
-      )}
-      <AddFaultForm onAdded={reload} />
+      {!faults && !error && <p className="faint">טוענת...</p>}
+      {shown?.length === 0 && <div className="fault-empty">אין תקלות להצגה</div>}
+      <div className="fault-list">
+        {shown?.map((fault) => (
+          <FaultCard key={fault.id} fault={fault} canEdit={canEdit} reload={reload} />
+        ))}
+      </div>
     </div>
   );
 }
