@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 

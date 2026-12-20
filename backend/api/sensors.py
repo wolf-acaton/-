@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 from auth.current_user import get_current_user
@@ -13,6 +13,7 @@ from computer_room_protection import run_computer_room_protection
 from empty_room import run_empty_room
 from fault_detection import run_fault_detection
 from db.database import connect
+from device_keys import KEY_HEADER, require_device_key
 from faults import send_overdue_reminders
 from night_shutdown import run_night_shutdown
 from offline_backup import backup_settings, record_offline_actions
@@ -48,7 +49,8 @@ class RoomMessage(BaseModel):
 
 
 @router.post("/readings")
-def receive_readings(message: RoomMessage):
+def receive_readings(message: RoomMessage, device_key: Optional[str] = Header(None, alias=KEY_HEADER)):
+    require_device_key(message.room_id, device_key)  # לפני כל עיבוד: קריאה לא מורשית לא נשמרת
     # משיכת התחזית (פעם בשעה, עד כמה שניות ברשת) לפני שהמסד ננעל לכתיבה,
     # כדי שקריאות של חדרים אחרים לא ייכשלו בינתיים ב-"database is locked".
     with connect() as conn:
