@@ -1,96 +1,336 @@
+/* מסך התקלות (#27, עיצוב #108). הצבעים של הסטטוסים משמשים גם בכרטיס המזגן, בניקוי ובמסך "מה קורה עכשיו". */
+
 .fault-filters {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 20px;
   flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
-.faults-table {
-  border-collapse: collapse;
-  width: 100%;
+.fault-filters-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.faults-table th,
-.faults-table td {
-  border-bottom: 1px solid #ddd;
-  padding: 8px;
-  text-align: start;
-  vertical-align: top;
+.fault-search {
+  width: 230px;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: #fff;
+}
+
+.fault-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fault-empty {
+  background: var(--card);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius);
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ---------- כרטיס תקלה ---------- */
+
+.fault-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  box-shadow: var(--shadow);
+}
+
+.fault-card-red {
+  border-color: #f2c9c5;
+  background: linear-gradient(180deg, #fffafa, #fff 45%);
+}
+
+.fault-card-amber {
+  border-color: #f0dcb4;
+  background: linear-gradient(180deg, #fffcf5, #fff 45%);
+}
+
+.fault-card.is-late {
+  border-inline-start: 4px solid var(--empty);
+}
+
+.fault-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.fault-main {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1 1 380px;
+}
+
+.fault-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fault-icon-red {
+  background: var(--fault-soft);
+  color: var(--fault-text);
+}
+
+.fault-icon-amber {
+  background: var(--empty-soft);
+  color: var(--empty-text);
+}
+
+.fault-icon-grey {
+  background: #f1f4f4;
+  color: var(--faint);
+}
+
+.fault-icon-teal {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.fault-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fault-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.fault-title a:hover {
+  color: var(--teal-3);
+  text-decoration: underline;
 }
 
 .fault-description {
+  margin-top: 3px;
   overflow-wrap: anywhere;
 }
 
-/* תקלה שלא טופלה בזמן (BR-20) */
-.fault-overdue {
-  background: #ffe3bf;
+.fault-sub {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--faint);
 }
 
-.fault-overdue-text {
-  font-weight: bold;
+.fault-card bdi {
+  white-space: nowrap;
+}
+
+.fault-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #edf2f3;
+}
+
+.fault-actions-main {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fault-card .error {
+  margin-top: 10px;
+}
+
+/* ---------- תוויות סטטוס ---------- */
+
+.fault-pills {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .fault-status {
-  display: inline-block;
-  padding: 2px 8px;
-  background: #ddd;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
   white-space: nowrap;
+  background: #eef1f1;
+  color: var(--muted);
 }
 
-.fault-suspect {
-  background: #ffec99;
+.fault-suspect,
+.fault-reopened {
+  background: var(--empty-soft);
+  color: var(--empty-text);
 }
 
 .fault-open {
-  background: #b00020;
-  color: #fff;
+  background: var(--fault-soft);
+  color: var(--fault-text);
 }
 
 .fault-in_progress {
-  background: #bfdcff;
+  background: #e8eef8;
+  color: #2f4a7a;
 }
 
 .fault-fixed_testing {
-  background: #c9ecd0;
+  background: var(--teal-soft);
+  color: var(--on);
 }
 
-.fault-actions button {
-  margin: 0 0 4px 4px;
+.fault-late {
+  background: var(--empty);
+  color: #fff;
 }
 
-.repair-form {
+/* ---------- הוספת תקלה ---------- */
+
+.fault-add-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+.fault-add-close {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* ---------- תיקון והודעה לטכנאי, בתוך הכרטיס ---------- */
+
+.fault-panel {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.fault-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fault-panel-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.repair-form .fault-panel-title {
+  margin-bottom: 10px;
+}
+
+.repair-fields {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 8px 16px;
+  gap: 10px 16px;
 }
 
-.repair-form label {
+.repair-fields label {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .repair-work {
-  flex: 1 1 240px;
+  flex: 1 1 260px;
 }
 
-/* התג של המזגן (AC-101-1) נשאר בשורה אחת */
-.faults-table bdi {
-  white-space: nowrap;
-}
-
-/* ההודעה לטכנאי (#102) */
-.technician-message label {
-  display: block;
-  margin-bottom: 8px;
+.fault-panel-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
 }
 
 .technician-message textarea {
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  max-width: 640px;
-  margin-top: 4px;
+  background: var(--teal-softer);
+  border-radius: 14px;
+  padding: 14px 16px;
+  line-height: 1.7;
   font: inherit;
+}
+
+/* ---------- טבלה (במסך הניקוי ובמסך "מה קורה עכשיו") ---------- */
+
+.faults-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.faults-table th {
+  text-align: start;
+  font-weight: 500;
+  font-size: 12.5px;
+  color: var(--faint);
+  background: var(--teal-softer);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.faults-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #edf2f3;
+  vertical-align: top;
+}
+
+.faults-table tr:last-child td {
+  border-bottom: none;
+}
+
+.faults-table bdi {
+  white-space: nowrap;
+}
+
+.fault-overdue td {
+  background: var(--empty-soft);
 }

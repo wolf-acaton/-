@@ -93,6 +93,91 @@ button[type="submit"]:hover:not(:disabled) {
   border-color: var(--teal-2);
 }
 
+/* ---------- כפתורים ומבנה משותפים לכל המסכים (#108) ---------- */
+
+button.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--teal-2);
+  border-color: var(--teal-2);
+}
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+button.ghost:hover:not(:disabled) {
+  background: var(--teal-softer);
+  border-color: transparent;
+}
+button.sm {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.page-head h1 {
+  margin: 0;
+}
+.page-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.chips button.on,
+.chips button.on:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.segmented button {
+  padding: 5px 13px;
+  font-size: 13px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+.segmented button.on,
+.segmented button.on:hover {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.faint {
+  color: var(--faint);
+}
+
 input,
 select,
 textarea {
@@ -492,8 +577,16 @@ input[type="radio"] {
 /* ---------- טפסים ---------- */
 
 .add-fault {
-  max-width: 400px;
-  margin-top: 24px;
+  max-width: 520px;
+}
+
+.add-fault h2 {
+  margin: 0 0 4px;
+}
+
+.add-fault p {
+  margin: 0 0 16px;
+  color: var(--muted);
 }
 
 .add-fault label {

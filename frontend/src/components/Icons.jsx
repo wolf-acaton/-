@@ -50,6 +50,15 @@ const PATHS = {
     </>
   ),
   logout: <path d="M9 4H5v16h4M14 8l-4 4 4 4M10 12h10" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  sensor: (
+    <>
+      <circle cx="12" cy="12" r="2" />
+      <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8" />
+    </>
+  ),
+  message: <path d="M4 5h16v11H9l-5 4z" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />
