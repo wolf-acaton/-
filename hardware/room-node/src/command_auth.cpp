@@ -3,22 +3,43 @@
 #include "command_auth.h"
 
 #include <mbedtls/md.h>  // part of the ESP32 core, not a new library
+#include <string.h>
 #include <time.h>
 
 static const time_t CLOCK_IS_SET_AFTER = 1704067200;  // 2024-01-01: before this the clock was never set
 
-static String signatureOf(const String &key, const String &stamp, const String &body) {
-  String text = stamp + "\n" + body;
-  uint8_t mac[32];
-  // HMAC-SHA256 step by step: the one-call mbedtls_md_hmac is not declared in the ESP32 core's mbedtls (#131).
+// SHA-256 of one or two pieces of text, with the basic mbedtls_md functions only.
+static bool sha256(const uint8_t *a, size_t aLen, const uint8_t *b, size_t bLen, uint8_t out[32]) {
   mbedtls_md_context_t ctx;
   mbedtls_md_init(&ctx);
-  int failed = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-  if (!failed) failed = mbedtls_md_hmac_starts(&ctx, (const unsigned char *)key.c_str(), key.length());
-  if (!failed) failed = mbedtls_md_hmac_update(&ctx, (const unsigned char *)text.c_str(), text.length());
-  if (!failed) failed = mbedtls_md_hmac_finish(&ctx, mac);
+  int failed = mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
+  if (!failed) failed = mbedtls_md_starts(&ctx);
+  if (!failed) failed = mbedtls_md_update(&ctx, a, aLen);
+  if (!failed && bLen) failed = mbedtls_md_update(&ctx, b, bLen);
+  if (!failed) failed = mbedtls_md_finish(&ctx, out);
   mbedtls_md_free(&ctx);
-  if (failed) return "";
+  return !failed;
+}
+
+// HMAC-SHA256 (RFC 2104), built on SHA-256 by hand: the ESP32 core's mbedtls has no mbedtls_md_hmac* (#131).
+// The result is exactly hmac.new(key, text, sha256) in backend/command_signature.py.
+static bool hmacSha256(const String &key, const String &text, uint8_t mac[32]) {
+  uint8_t block[64] = {0};  // the key, padded with zeros to the SHA-256 block size
+  if (key.length() > sizeof(block)) {
+    if (!sha256((const uint8_t *)key.c_str(), key.length(), nullptr, 0, block)) return false;
+  } else {
+    memcpy(block, key.c_str(), key.length());
+  }
+  uint8_t pad[64], inner[32];
+  for (int i = 0; i < 64; i++) pad[i] = block[i] ^ 0x36;
+  if (!sha256(pad, sizeof(pad), (const uint8_t *)text.c_str(), text.length(), inner)) return false;
+  for (int i = 0; i < 64; i++) pad[i] = block[i] ^ 0x5c;
+  return sha256(pad, sizeof(pad), inner, sizeof(inner), mac);
+}
+
+static String signatureOf(const String &key, const String &stamp, const String &body) {
+  uint8_t mac[32];
+  if (!hmacSha256(key, stamp + "\n" + body, mac)) return "";
   char hex[65];
   for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", mac[i]);
   return String(hex);
