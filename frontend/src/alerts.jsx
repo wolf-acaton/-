@@ -154,6 +154,16 @@ export function AlertsProvider({ token, children }) {
     [changed],
   );
 
+  const markAllRead = useCallback(
+    async (alertIds) => {
+      await Promise.all(
+        alertIds.map((id) => apiPost(`/api/alerts/${id}/read`, {})),
+      );
+      changed();
+    },
+    [changed],
+  );
+
   const markRead = useCallback(
     async (alertId) => {
       await apiPost(`/api/alerts/${alertId}/read`, {});
@@ -173,6 +183,7 @@ export function AlertsProvider({ token, children }) {
     clearToasts,
     respond,
     markRead,
+    markAllRead,
   };
   return (
     <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>
