@@ -65,7 +65,7 @@ class TestReadingsNeedKey(unittest.TestCase):
         self.assertEqual(self.saved_rows(), before)
 
     def test_non_ascii_key_is_rejected_not_an_error(self):
-        self.assertEqual(self.post("מפתח-שגוי").status_code, 401)
+        self.assertEqual(self.post("מפתח-שגוי".encode("utf-8")).status_code, 401)
 
     def test_server_without_secret_rejects_everything(self):
         key = device_key("101")
