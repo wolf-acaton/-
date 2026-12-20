@@ -3,7 +3,7 @@ import { apiGet, apiPost, apiPut } from "../api.js";
 import { ROLE_LABELS } from "../navigation.js";
 import { useAuth } from "../useAuth.jsx";
 
-const EMPTY_FORM = { name: "", username: "", password: "", role: "secretary", grade_id: "" };
+const EMPTY_FORM = { name: "", username: "", password: "", role: "secretary", grade_id: "", email: "" };
 
 function RoleAndGrade({ role, gradeId, grades, onRole, onGrade, lockRole }) {
   return (
@@ -61,6 +61,10 @@ function NewUserForm({ grades, onCreated }) {
       </label>{" "}
       <RoleAndGrade role={form.role} gradeId={form.grade_id} grades={grades}
         onRole={set("role")} onGrade={set("grade_id")} />{" "}
+      <label>
+        מייל להתראות דחופות <input dir="ltr" type="email" value={form.email}
+          onChange={(e) => set("email")(e.target.value)} placeholder="לא חובה" />
+      </label>{" "}
       <button type="submit">הוספה</button>
       {message && <p className={message.ok ? "saved" : "error"} role="status">{message.text}</p>}
     </form>
@@ -73,7 +77,7 @@ function UserRow({ user, grades, isMe, onSaved }) {
   const [message, setMessage] = useState(null);
 
   function startEdit() {
-    setDraft({ name: user.name, role: user.role, grade_id: user.grade_id ?? "", password: "" });
+    setDraft({ name: user.name, role: user.role, grade_id: user.grade_id ?? "", email: user.email ?? "", password: "" });
     setMessage(null);
     setEditing(true);
   }
@@ -94,6 +98,7 @@ function UserRow({ user, grades, isMe, onSaved }) {
       name: draft.name,
       role: draft.role,
       grade_id: draft.role === "secretary" && draft.grade_id ? Number(draft.grade_id) : null,
+      email: draft.email,
     };
     if (draft.password) changes.password = draft.password;
     send(changes, () => setEditing(false));
@@ -108,6 +113,10 @@ function UserRow({ user, grades, isMe, onSaved }) {
           <RoleAndGrade role={draft.role} gradeId={draft.grade_id} grades={grades} lockRole={isMe}
             onRole={(role) => setDraft({ ...draft, role })}
             onGrade={(grade_id) => setDraft({ ...draft, grade_id })} />
+        </td>
+        <td>
+          <input dir="ltr" type="email" placeholder="מייל (לא חובה)" value={draft.email}
+            onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
         </td>
         <td>
           <input dir="ltr" type="password" placeholder="סיסמה חדשה (לא חובה)" value={draft.password}
@@ -128,6 +137,7 @@ function UserRow({ user, grades, isMe, onSaved }) {
       <td dir="ltr">{user.username}</td>
       <td>{ROLE_LABELS[user.role]}</td>
       <td>{user.grade_name ? `שנתון ${user.grade_name}` : ""}</td>
+      <td dir="ltr">{user.email ?? ""}</td>
       <td>{user.is_active ? "פעילה" : "מושבתת"}</td>
       <td>
         <button onClick={startEdit}>עריכה</button>{" "}
@@ -167,6 +177,7 @@ export default function UsersPage() {
             <th>שם משתמשת</th>
             <th>תפקיד</th>
             <th>שנתון</th>
+            <th>מייל</th>
             <th>מצב</th>
             <th></th>
           </tr>

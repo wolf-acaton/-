@@ -132,6 +132,25 @@ class TestUsers(unittest.TestCase):
         res = self.client.put(f"/api/users/{me}", json={"name": "יהודה שרטר החדש"}, headers=self.admin)
         self.assertEqual(res.status_code, 200)
 
+    def test_email_for_urgent_alerts(self):
+        # מייל לא חובה; אפשר להוסיף, לשנות ולמחוק (#121)
+        res = self.create(email="  dvora@school.test ")
+        self.assertEqual(res.status_code, 201, res.text)
+        user_id = res.json()["id"]
+        self.assertEqual(res.json()["email"], "dvora@school.test")
+        res = self.client.put(f"/api/users/{user_id}", json={"name": "דבורה"}, headers=self.admin)
+        self.assertEqual(res.json()["email"], "dvora@school.test")  # שינוי אחר לא מוחק את המייל
+        res = self.client.put(f"/api/users/{user_id}", json={"email": ""}, headers=self.admin)
+        self.assertIsNone(res.json()["email"])
+        self.assertIsNone(self.create(username="no_mail").json()["email"])
+
+    def test_bad_email_is_rejected(self):
+        for email in ("not-an-email", "a@b", "a b@c.org", "x" * 120 + "@c.org"):
+            self.assertEqual(self.create(email=email).status_code, 400, email)
+        user_id = self.create().json()["id"]
+        res = self.client.put(f"/api/users/{user_id}", json={"email": "bad"}, headers=self.admin)
+        self.assertEqual(res.status_code, 400)
+
     def test_unknown_user(self):
         res = self.client.put("/api/users/9999", json={"name": "x"}, headers=self.admin)
         self.assertEqual(res.status_code, 404)

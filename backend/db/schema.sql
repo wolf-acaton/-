@@ -71,6 +71,7 @@ CREATE TABLE users (
     password_hash  TEXT NOT NULL,
     role           TEXT NOT NULL CHECK (role IN ('caretaker', 'secretary', 'management')),  -- אב בית / מזכירה / הנהלה
     grade_id       INTEGER REFERENCES grades(id),  -- למזכירה: השנתון שלה
+    email          TEXT,                            -- לאן נשלח מייל על התראה דחופה (#121). ריק = בלי מייל
     is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );
 

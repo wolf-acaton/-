@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta
 
+from mailer import send_urgent_alert_mail
+
 KEEP_DAYS = 30
 
 CARETAKER = "caretaker"
@@ -17,6 +19,25 @@ EMPTY_ROOM_MINUTES_TO_OFF = 10
 BOARD_COMMAND_EXPIRED = "board_command_expired"
 # סוגי ההתראות שאפשר להגיב להן ב"לכבות עכשיו" / "להשאיר פועל", והכלל שנרשם ביומן כשמכבים
 RESPONSE_RULES = {EMPTY_ROOM: "BR-06", BOARD_COMMAND_EXPIRED: "BR-11"}
+
+# סוגי ההתראות שתמיד דחופות (#120). זו הרשימה היחידה: הממשק מקבל מהשרת את is_urgent_type,
+# והמייל (#121) נשלח לפיה. התראה שנוצרה עם urgent=True (#46) דחופה גם אם הסוג שלה לא כאן.
+URGENT_TYPES = frozenset({
+    EMPTY_ROOM,
+    "fault_suspect",
+    "sensor_fault",
+    "room_all_faulty",
+    "command_failed",
+    "night_off_unverified",
+    "timetable_unavailable",
+    "presence_sensor_silent",
+    "repair_failed",
+})
+
+
+def is_urgent_type(alert_type, urgent=False):
+    """האם ההתראה דחופה: מקפיצה חלון, התראת דפדפן ומייל (#120, #121)."""
+    return bool(urgent) or alert_type in URGENT_TYPES
 
 
 class AlertError(ValueError):
@@ -46,24 +67,22 @@ def _room_of(conn, room_id, ac_id):
 
 
 def _recipients(conn, targets, room):
+    """user_id -> השורה שלה (id, role, email), כל נמענת פעם אחת."""
     users = []
     if CARETAKER in targets:
         users += conn.execute(
-            "SELECT id, role FROM users WHERE role = 'caretaker' AND is_active = 1"
+            "SELECT id, role, email FROM users WHERE role = 'caretaker' AND is_active = 1"
         ).fetchall()
     if MANAGEMENT in targets:
         users += conn.execute(
-            "SELECT id, role FROM users WHERE role = 'management' AND is_active = 1"
+            "SELECT id, role, email FROM users WHERE role = 'management' AND is_active = 1"
         ).fetchall()
     if GRADE_SECRETARY in targets and room is not None and room["grade_id"] is not None:
         users += conn.execute(
-            "SELECT id, role FROM users WHERE role = 'secretary' AND is_active = 1 AND grade_id = ?",
+            "SELECT id, role, email FROM users WHERE role = 'secretary' AND is_active = 1 AND grade_id = ?",
             (room["grade_id"],),
         ).fetchall()
-    seen = {}
-    for u in users:
-        seen[u["id"]] = u["role"]
-    return seen
+    return {u["id"]: u for u in users}
 
 
 def _evening_starts(conn, room, day):
@@ -101,6 +120,7 @@ def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
 
     urgent=True: התראה דחופה (למשל שני המזגנים בחדר תקולים, #46). בממשק היא מסומנת "דחוף".
     גם התראה דחופה נשמרת בערב ברשימת "התראות הערב", כמו כל התראה (סעיף 6.5 באפיון).
+    התראה דחופה (is_urgent_type) נשלחת גם במייל לכל נמענת שיש לה כתובת (#121), גם בערב.
     """
     targets = set(targets)
     unknown = targets - TARGETS
@@ -117,14 +137,19 @@ def create_alert(conn, alert_type, message, targets, room_id=None, ac_id=None,
         is_evening = is_evening_for_room(conn, room, timestamp)
 
     ids = []
-    for user_id, role in _recipients(conn, targets, room).items():
+    recipients = _recipients(conn, targets, room)
+    for user_id, user in recipients.items():
         cur = conn.execute(
             "INSERT INTO alerts (timestamp, type, room_id, ac_id, recipient_role, recipient_user_id, "
             "message, is_evening, is_urgent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (timestamp, alert_type, room_id, ac_id, role, user_id, message.strip(), 1 if is_evening else 0,
-             1 if urgent else 0),
+            (timestamp, alert_type, room_id, ac_id, user["role"], user_id, message.strip(),
+             1 if is_evening else 0, 1 if urgent else 0),
         )
         ids.append(cur.lastrowid)
+
+    if is_urgent_type(alert_type, urgent):
+        addresses = [u["email"] for u in recipients.values() if u["email"]]
+        send_urgent_alert_mail(addresses, message.strip(), room_id, timestamp)
 
     cutoff = (datetime.fromisoformat(timestamp) - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
     conn.execute("DELETE FROM alerts WHERE timestamp < ?", (cutoff,))

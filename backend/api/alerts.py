@@ -3,8 +3,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, RESPONSE_RULES, alerts_for_user, mark_read,
-                    same_event_ids, set_outcome, unread_count)
+from alerts import (EMPTY_ROOM, EMPTY_ROOM_MINUTES_TO_OFF, RESPONSE_RULES, alerts_for_user, is_urgent_type,
+                    mark_read, same_event_ids, set_outcome, unread_count)
 from auth.current_user import get_current_user
 from auth.permissions import can_control_room
 from commands import monitoring_only, send_command
@@ -28,6 +28,7 @@ def alert_out(row):
         "is_read": bool(row["is_read"]),
         "is_evening": bool(row["is_evening"]),
         "is_urgent": bool(row["is_urgent"]),
+        "is_urgent_type": is_urgent_type(row["type"], row["is_urgent"]),  # חלון, התראת דפדפן ומייל (#120, #121)
         "needs_response": needs_response,
         "countdown_minutes": EMPTY_ROOM_MINUTES_TO_OFF if countdown else None,
     }

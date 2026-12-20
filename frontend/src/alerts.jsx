@@ -28,20 +28,42 @@ export function UrgentBadge({ alert }) {
   return alert.is_urgent ? <span className="urgent-badge">דחוף</span> : null;
 }
 
-export const URGENT_TYPES = new Set([
-  "empty_room",
-  "fault_suspect",
-  "sensor_fault",
-  "room_all_faulty",
-  "command_failed",
-  "night_off_unverified",
-  "timetable_unavailable",
-  "presence_sensor_silent",
-  "repair_failed",
-]);
-
+// התראה דחופה (#120): חלון באמצע, התראת דפדפן ומייל (#121).
+// רשימת הסוגים הדחופים נמצאת בשרת (URGENT_TYPES ב-backend/alerts.py), והוא שולח is_urgent_type.
 export function isUrgentType(alert) {
-  return alert.is_urgent || URGENT_TYPES.has(alert.type);
+  return alert.is_urgent_type;
+}
+
+// השתקת הצליל (#121): נשמרת בדפדפן הזה. ההתראות עצמן ממשיכות להופיע, רק בלי צליל.
+const SOUND_OFF_KEY = "aklima.alertSoundOff";
+
+export function alertSoundOff() {
+  try {
+    return localStorage.getItem(SOUND_OFF_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// התראה דחופה כשהלשונית ברקע או ממוזערת (#121): התראה של מערכת ההפעלה, עם הצליל שלה.
+// כשהלשונית פתוחה מול העיניים מספיק החלון הקופץ.
+function showBrowserNotification(alert) {
+  if (!document.hidden || !("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+  const notification = new Notification(
+    `התראה דחופה: ${alertLabel(alert.type)}`,
+    {
+      body: alert.room_id ? `חדר ${alert.room_id}: ${alert.message}` : alert.message,
+      tag: `aklima-alert-${alert.id}`,
+      dir: "rtl",
+      lang: "he",
+      silent: alertSoundOff(),
+    },
+  );
+  notification.onclick = () => {
+    window.focus();
+    notification.close();
+  };
 }
 
 export function alertLabel(type) {
@@ -59,7 +81,27 @@ export function AlertsProvider({ token, children }) {
   const [popups, setPopups] = useState([]);
   const [toasts, setToasts] = useState([]);
   const [version, setVersion] = useState(0);
+  const [soundOff, setSoundOff] = useState(alertSoundOff);
   const lastSound = useRef(0);
+
+  const toggleSound = useCallback(() => {
+    const next = !alertSoundOff();
+    try {
+      localStorage.setItem(SOUND_OFF_KEY, next ? "1" : "0");
+    } catch {
+      // בלי localStorage ההשתקה תחזיק רק עד רענון הדף
+    }
+    setSoundOff(next);
+  }, []);
+
+  // הדפדפן מאפשר לבקש רשות להתראות רק אחרי לחיצה של המשתמשת, לכן מבקשים בלחיצה הראשונה במערכת
+  useEffect(() => {
+    if (!token || !("Notification" in window)) return undefined;
+    if (Notification.permission !== "default") return undefined;
+    const ask = () => Promise.resolve(Notification.requestPermission()).catch(() => {});
+    document.addEventListener("click", ask, { once: true });
+    return () => document.removeEventListener("click", ask);
+  }, [token]);
 
   const refreshUnread = useCallback(() => {
     apiGet("/api/alerts/unread-count")
@@ -123,6 +165,7 @@ export function AlertsProvider({ token, children }) {
         const msg = JSON.parse(event.data);
         if (msg.type === "alert") {
           const alert = { ...msg.alert, shownAt: Date.now() };
+          if (isUrgentType(alert)) showBrowserNotification(alert);
           if (alert.needs_response || isUrgentType(alert)) {
             setPopups((prev) => [...prev, alert]);
           } else {
@@ -200,6 +243,8 @@ export function AlertsProvider({ token, children }) {
     respond,
     markRead,
     markAllRead,
+    soundOff,
+    toggleSound,
   };
   return (
     <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>
@@ -212,6 +257,7 @@ export function useAlerts() {
 
 // urgent: צליל ארוך וגבוה יותר, כדי שיהיה ברור שזו התראה דחופה (#46)
 export function playAlertSound(urgent = false) {
+  if (alertSoundOff()) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const starts = urgent ? [0, 0.35, 0.7, 1.05] : [0, 0.35];

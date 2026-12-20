@@ -468,6 +468,16 @@ input[type="radio"] {
   border-color: #b8cdd1;
 }
 
+/* כפתור השתקת הצליל (#121), באותו מראה של הפעמון */
+button.bell {
+  padding: 0;
+  cursor: pointer;
+}
+
+button.bell[aria-pressed="true"] {
+  color: var(--faint);
+}
+
 .bell-count {
   position: absolute;
   top: -4px;
