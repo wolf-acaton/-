@@ -25,7 +25,7 @@ FLOORS = {
 REAL_DAY_END = {1: "13:30", 2: "14:15", 3: "15:00"}
 DEFAULT_POWER_KW = 2.5   # until the survey has the power of each AC
 
-REAL_DATA_MODULE = Path(__file__).resolve().parents[2] / "backend" / "db" / "real_data.py"
+BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
 DAY_START = "08:00"
 LESSON_MINUTES = 45
@@ -43,12 +43,17 @@ def min_to_hhmm(minutes):
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def _real_data():
-    """The same reader the server uses (backend/db/real_data.py), so both see the same building."""
-    spec = importlib.util.spec_from_file_location("aklima_real_data", REAL_DATA_MODULE)
+def load_backend_module(name, filename):
+    """Loads a server file as it is (the simulator must not copy the server's rules)."""
+    spec = importlib.util.spec_from_file_location(name, BACKEND / filename)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _real_data():
+    """The same reader the server uses (backend/db/real_data.py), so both see the same building."""
+    return load_backend_module("aklima_real_data", Path("db") / "real_data.py")
 
 
 def build_real_rooms(planned=False):

@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.device_auth import DeviceClient as TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from db.database import connect

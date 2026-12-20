@@ -4,6 +4,9 @@ rem Details: docs\demo.md
 chcp 65001 >nul
 cd /d "%~dp0backend"
 
+rem Fixed demo secret (#114): the server and the simulator derive every room's device key from it.
+set AKLIMA_DEVICE_SECRET=aklima-demo-secret
+
 echo [1/3] Building a fresh database: the real rooms, with the planned contactors and current meters...
 python -m db.seed --planned-hardware || goto :error
 

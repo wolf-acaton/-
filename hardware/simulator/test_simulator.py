@@ -1,10 +1,12 @@
 """Tests for the simulator. Run from this folder:  python -m unittest -v"""
 
+import threading
 import unittest
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from model import SimError, Simulation
-from simulator import run_command
+from simulator import Sender, run_command
 
 
 def new_sim(hhmm="09:00"):
@@ -165,6 +167,40 @@ class TestLeaveAndBack(unittest.TestCase):
 
     def test_leave_needs_a_room(self):
         self.assertIn("error", run_command(self.sim_in_lesson(), "leave", {}))
+
+
+class TestDeviceKey(unittest.TestCase):
+    """#114: every reading carries the key of its own room, derived from the server's secret."""
+
+    def send(self, secret):
+        received = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                received.append(self.headers.get("X-Aklima-Key"))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        sender = Sender(f"http://127.0.0.1:{server.server_port}", device_secret=secret)
+        sender._send([{"room_id": "101"}, {"room_id": "102"}])
+        server.shutdown()
+        return received
+
+    def test_each_room_sends_its_own_key(self):
+        from rooms import load_backend_module
+        keys = load_backend_module("aklima_device_keys", "device_keys.py")
+        self.assertEqual(self.send("demo-secret"),
+                         [keys.device_key("101", "demo-secret"), keys.device_key("102", "demo-secret")])
+
+    def test_no_secret_no_key(self):
+        self.assertEqual(self.send(None), [None, None])
 
 
 if __name__ == "__main__":

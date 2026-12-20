@@ -337,7 +337,7 @@ class TestEndpoints(PrecoolingBase):
 
     def setUp(self):
         super().setUp()
-        from fastapi.testclient import TestClient
+        from tests.device_auth import DeviceClient as TestClient
 
         from main import app
         self.client = TestClient(app)
