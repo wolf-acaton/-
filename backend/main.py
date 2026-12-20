@@ -7,12 +7,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api import (acs, alerts, assistant, auth, cleaning, commands, decisions, faults, live, reports, rooms, savings,
                  sensors, settings, timetable, users, weather)
+from auth.tokens import SECRET_ENV as TOKEN_SECRET_ENV
 from db.upgrade import upgrade
 from device_keys import SECRET_ENV
 
 
 @asynccontextmanager
 async def lifespan(app):
+    # בלי סוד הכניסה (#130) אי אפשר להתחבר בכלל, אז השרת מסרב לעלות - לא רק אזהרה
+    if not os.environ.get(TOKEN_SECRET_ENV):
+        raise SystemExit(
+            f"{TOKEN_SECRET_ENV} is not set. בלי זה אי אפשר להתחבר למערכת, אז השרת לא עולה.\n"
+            f"מגדירים לפני ההרצה, cmd:        set {TOKEN_SECRET_ENV}=<סוד ארוך>\n"
+            f"                      PowerShell: $env:{TOKEN_SECRET_ENV}=\"<סוד ארוך>\"\n"
+            "ראו README, סעיף סוד ההתחברות."
+        )
     # מסד ישן אחרי git pull: מוסיפים מה שחסר (טבלאות, עמודות, כללים, הגדרות), בלי למחוק נתונים
     for change in upgrade():
         logging.getLogger("uvicorn.error").info("db.upgrade: %s", change)
