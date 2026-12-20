@@ -25,6 +25,7 @@ from db.database import connect, create_tables, db_path
 from db.passwords import hash_password
 from db.real_data import load_acs as load_real_acs
 from db.real_data import load_rooms as load_real_rooms
+from db.real_data import planned_relays
 from faults import create_fault
 
 DEMO_PASSWORD = "1234"
@@ -141,6 +142,9 @@ def periods_until(day_end):
 
 def seed(path=None, lessons_date=None, seed_value=1, data="real"):
     """data="real": the seminary's real rooms and ACs (data/acs.csv).
+    data="real_planned": the real rooms and ACs, with the planned contactors and current meters (#11, #49):
+        the main AC of every room and all the ACs of computer rooms (db/real_data.planned_relays).
+        For the simulation on the real rooms. The survey file does not change.
     data="demo": the 38 made-up rooms (the tests use these, so they don't change with the survey)."""
     rng = random.Random(seed_value)
     lessons_date = lessons_date or date.today().isoformat()
@@ -168,12 +172,12 @@ def seed(path=None, lessons_date=None, seed_value=1, data="real"):
                              (cur.lastrowid, grade_ids[grade]))
 
         # rooms and ACs
-        if data == "real":
-            rooms = _real_rooms_and_acs(conn, grade_ids, now)
+        if data in ("real", "real_planned"):
+            rooms = _real_rooms_and_acs(conn, grade_ids, now, planned=data == "real_planned")
         elif data == "demo":
             rooms = _demo_rooms_and_acs(conn, grade_ids, now, rng)
         else:
-            raise ValueError(f"unknown data: {data} (real / demo)")
+            raise ValueError(f"unknown data: {data} (real / real_planned / demo)")
 
         # lessons for one day (demo lessons in both cases, until the schedule arrives - issue #9)
         day_end_by_grade = {grade_ids[g["name"]]: g["day_end_time"] for g in GRADES}
@@ -254,19 +258,22 @@ def _demo_rooms_and_acs(conn, grade_ids, now, rng):
     return out
 
 
-def _real_rooms_and_acs(conn, grade_ids, now):
+def _real_rooms_and_acs(conn, grade_ids, now, planned=False):
     """The real rooms and ACs from the survey (data/acs.csv).
 
     Only what the file says is saved: power, main/secondary, model and the rest stay NULL
     until someone checks (needs_check marks the ACs with missing details or a "to check" note).
     No contactors are installed yet, so every AC is IR only, with no remote power.
+    planned=True: the planned contactors and current meters (planned_relays), for the simulator demo.
     Work hours and cleaning count from today (the history starts on the import day).
     The grade of a classroom is by floor, like the demo (ד' floor 1, ה' floor 2, ו' floor 3) - to confirm.
     """
     acs = load_real_acs()
+    real_rooms = load_real_rooms(acs)
+    relays = planned_relays(acs, real_rooms) if planned else set()
     grade_by_floor = {g["floor"]: grade_ids[g["name"]] for g in GRADES}
     out = []
-    for room in load_real_rooms(acs):
+    for room in real_rooms:
         classroom = not room["is_computer"] and not room["not_classroom"]
         grade_id = grade_by_floor.get(room["floor"]) if classroom else None
         conn.execute(
@@ -281,11 +288,12 @@ def _real_rooms_and_acs(conn, grade_ids, now):
             """INSERT INTO acs (id, tag, room_id, position_in_room, manufacturer, model, year,
                    is_new, age_label, power_kw, control_method, can_remote_power, has_current_sensor,
                    is_main, has_wifi, last_checked, notes, needs_check, status, added_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, 'ok', ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?)""",
             (
                 ac["id"], ac["tag"], ac["room_id"], ac["position_in_room"], ac["manufacturer"],
                 ac["model"], ac["year"], ac["is_new"], ac["age_label"], ac["power_kw"],
-                ac["control_method"] or "ir", ac["is_main"], ac["has_wifi"], ac["last_checked"],
+                "ir_relay" if ac["id"] in relays else (ac["control_method"] or "ir"),
+                1 if ac["id"] in relays else 0, 1 if ac["id"] in relays else 0, ac["is_main"], ac["has_wifi"], ac["last_checked"],
                 ac["notes"], ac["needs_check"], now,
             ),
         )
@@ -302,11 +310,14 @@ def _real_rooms_and_acs(conn, grade_ids, now):
 def main():
     p = argparse.ArgumentParser(description="Create aklima.db with the real ACs (or the demo data)")
     p.add_argument("--demo", action="store_true", help="the 38 made-up rooms instead of the real ACs")
+    p.add_argument("--planned-hardware", action="store_true",
+                   help="real rooms, with the planned contactors and current meters (for the simulator demo)")
     p.add_argument("--date", help="date of the demo lessons (YYYY-MM-DD), default today")
     p.add_argument("--db", help="where to create the database file")
     args = p.parse_args()
 
-    path, counts = seed(args.db or db_path(), lessons_date=args.date, data="demo" if args.demo else "real")
+    data = "demo" if args.demo else "real_planned" if args.planned_hardware else "real"
+    path, counts = seed(args.db or db_path(), lessons_date=args.date, data=data)
     print(f"Database created: {path}")
     for table, n in counts.items():
         print(f"  {table:10} {n}")

@@ -35,6 +35,8 @@ HELP = """Commands:
   remote <AC> on|off|<temp>  someone in the class uses the remote   e.g. remote 101-A 22
   cmd <AC> on|off|<temp>     send a command as if from the server (IR)
   cmd <AC> on|off relay      open/close the contactor (only ACs with a relay)
+  leave <room>               everybody leaves the room, even in a lesson   e.g. leave 102
+  back <room>                the girls come back to the room               e.g. back 102
   backup <room>              what the room controller does without a server   e.g. backup 101
   speed <n>                  simulated minutes per real second (0 = as fast as possible)
   pause / resume
@@ -86,6 +88,11 @@ def run_command(sim, line, control):
             else:
                 channel = args[2].lower() if len(args) > 2 else "ir"
                 sim.command(args[0], action, setpoint=setpoint, channel=channel)
+            return ""
+        if cmd in ("leave", "back"):
+            if not args:
+                raise SimError(f"usage: {cmd} <room>")
+            getattr(sim, cmd)(args[0])
             return ""
         if cmd == "backup":
             room = sim.get_room(args[0])
@@ -286,13 +293,16 @@ def main(argv=None):
     p.add_argument("--at", action="append", metavar='"HH:MM command"',
                    help='run a command at a simulated time, e.g. --at "09:30 fault cooling 101-A"')
     p.add_argument("--quiet", action="store_true", help="hide remote events, show only important ones")
+    p.add_argument("--planned-hardware", action="store_true",
+                   help="real rooms with the planned contactors and current meters "
+                        "(with: python -m db.seed --planned-hardware)")
     p.add_argument("--no-console", action="store_true", help="do not read commands from the keyboard")
     args = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    data = "demo" if args.demo else "real"
+    data = "demo" if args.demo else "real_planned" if args.planned_hardware else "real"
     schedule = None
     if args.schedule:
         from rooms import build_rooms
@@ -321,7 +331,7 @@ def main(argv=None):
         except OSError as e:
             print(f"[!] Cannot open port {args.port} ({e}). Commands over HTTP are off.")
 
-    print("Aklima room simulator - 38 rooms, 76 ACs")
+    print(f"Aklima room simulator - {len(sim.rooms)} rooms, {len(sim.acs)} ACs ({data})")
     print(f"  simulated day {args.start} -> {args.end}, speed {args.speed:g} min/sec")
     print(f"  readings -> {'(not sent)' if args.no_send else args.server}")
     if http:
