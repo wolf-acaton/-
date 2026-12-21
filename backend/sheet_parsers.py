@@ -203,7 +203,7 @@ def _split_rooms(text, room_names):
             out.append(number)
             continue
         name = part.replace("מחשבים", "").replace("-", " ").strip()
-        out.append(room_names.get(name, part))
+        out.append(room_names.get(name, name or part))
     return out
 
 

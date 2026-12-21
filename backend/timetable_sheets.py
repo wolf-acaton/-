@@ -101,10 +101,15 @@ class Reader:
 
 
 def room_names():
-    """{"אגוז": "4C02", ...} – חדרים שבגיליונות כתובים בשם (בעיקר חדרי המחשבים)."""
+    """איך חדר עשוי להיכתב בגיליונות -> הקוד שלו במסד.
+    חדרי מחשבים לפי השם ולפי המספר הישן ("אפרסק", "415" -> "4C06", כמו ב-google_timetable),
+    וכל חדר אחר שיש לו שם."""
     from db.database import connect
+    from google_timetable import computer_rooms
     with connect() as conn:
-        return {r["name"].strip(): r["id"] for r in conn.execute("SELECT id, name FROM rooms WHERE name IS NOT NULL")}
+        names = {r["name"].strip(): r["id"] for r in conn.execute("SELECT id, name FROM rooms WHERE name IS NOT NULL")}
+    names.update(computer_rooms())
+    return names
 
 
 def winter_now():
@@ -174,12 +179,14 @@ def all_sheets_source(reader=None, names=room_names, winter=winter_now, computer
 
         shufra_value = _value(SHUFRA[0])
         if shufra_value:
-            first += read(SHUFRA[1], lambda: parse_shufra(r.values(shufra_value), day, names()))
+            first += read(SHUFRA[1], lambda: parse_shufra(r.values(shufra_value), day, {}))
 
         if computer is not None:
             first += read("חדרי מחשבים", lambda: computer(day))
 
-        return combine(first, last)
+        aliases = names()
+        resolve = lambda rows: [{**x, "room": aliases.get(x["room"], x["room"])} for x in rows]  # noqa: E731
+        return combine(resolve(first), resolve(last))
 
     source.rooms = None  # המקור אחראי על כל החדרים
     return source

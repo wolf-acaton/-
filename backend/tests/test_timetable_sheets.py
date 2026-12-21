@@ -155,6 +155,13 @@ class AllSheetsSourceTest(unittest.TestCase):
         self.assertIn(("108", "17:00", "19:00"), keys)     # השתלמויות מהתפוסה הכללית
         self.assertIn(("4C02", "16:30", "22:30"), keys)    # שופרא
 
+    def test_old_numbers_and_names_are_resolved(self):
+        reader = FakeReader({"rooms": ROOMS_GRID, "yb": KODESH_YB, "shufra": SHUFRA})
+        source = all_sheets_source(reader, names=lambda: {"אגוז": "4C02", "415": "4C06"}, winter=lambda: False)
+        with mock.patch.dict("os.environ", ENV):
+            monday = source(date(2026, 12, 21))
+        self.assertIn(("4C06", "19:15"), [(x["room"], x["start"]) for x in monday])   # "415" בשופרא = אפרסק
+
     def test_one_sheet_down_keeps_the_last_version(self):
         with mock.patch.dict("os.environ", ENV):
             with self.assertRaises(TimetableUnavailable) as e:
