@@ -32,24 +32,38 @@ function useLoad(path, version) {
   return state;
 }
 
+function nowText() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
 function Lessons({ roomId, version }) {
   const { data: lessons, error } = useLoad(`/api/rooms/${roomId}/lessons`, version);
+  const now = nowText();
   return (
-    <section>
+    <section className="room-panel">
       <h2>שיעורי היום</h2>
       {error && <p className="error">{errorText(error)}</p>}
-      {lessons?.length === 0 && <p>אין שיעורים היום</p>}
+      {lessons?.length === 0 && <p className="room-empty">אין שיעורים היום</p>}
       {lessons?.length > 0 && (
         <ul className="lessons">
-          {lessons.map((lesson) => (
-            <li key={lesson.id} className={lesson.is_cancelled ? "lesson-cancelled" : undefined}>
-              <bdi>
-                {lesson.start_time}–{lesson.end_time}
-              </bdi>{" "}
-              <span>{lesson.subject}</span>
-              {lesson.is_cancelled && <strong> (בוטל)</strong>}
-            </li>
-          ))}
+          {lessons.map((lesson) => {
+            const current = !lesson.is_cancelled && lesson.start_time <= now && now < lesson.end_time;
+            const past = !current && lesson.end_time <= now;
+            const classes = [lesson.is_cancelled && "lesson-cancelled", current && "lesson-now", past && "lesson-past"]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <li key={lesson.id} className={classes || undefined}>
+                <bdi className="lesson-time">
+                  {lesson.start_time}–{lesson.end_time}
+                </bdi>
+                <span>{lesson.subject}</span>
+                {current && <span className="lesson-tag">עכשיו</span>}
+                {lesson.is_cancelled && <span className="lesson-tag">בוטל</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -67,37 +81,23 @@ function Journal({ room, version }) {
   const { data: decisions, error } = useLoad(`/api/decisions?room_id=${room.id}&limit=50`, version);
   const tags = Object.fromEntries(room.acs.map((ac) => [ac.id, ac.tag]));
   return (
-    <section>
+    <section className="room-panel">
       <h2>יומן החדר</h2>
       {error && <p className="error">{errorText(error)}</p>}
-      {decisions?.length === 0 && <p>עוד לא נרשמו פעולות בחדר הזה</p>}
+      {decisions?.length === 0 && <p className="room-empty">עוד לא נרשמו פעולות בחדר הזה</p>}
       {decisions?.length > 0 && (
-        <table className="journal">
-          <thead>
-            <tr>
-              <th>זמן</th>
-              <th>מזגן</th>
-              <th>פעולה</th>
-              <th>סיבה</th>
-              <th>מקור</th>
-            </tr>
-          </thead>
-          <tbody>
-            {decisions.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <bdi>{timeText(d.timestamp)}</bdi>
-                </td>
-                <td>
-                  <bdi>{tags[d.ac_id] ?? d.ac_id}</bdi>
-                </td>
-                <td>{d.action_text}</td>
-                <td>{d.reason}</td>
-                <td>{d.source_text}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="journal">
+          {decisions.map((d) => (
+            <li key={d.id}>
+              <p className="journal-what">
+                <bdi>{tags[d.ac_id] ?? d.ac_id}</bdi> {d.action_text}
+              </p>
+              <p className="journal-why">
+                <bdi>{timeText(d.timestamp)}</bdi> · {d.reason} · {d.source_text}
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -125,38 +125,67 @@ function Room({ id }) {
   const journalVersion = JSON.stringify([connected, commandsSent, acsState]);
   // השיעורים נטענים שוב כשהחיבור חוזר וכשמתחיל יום חדש
   const lessonsVersion = `${connected} ${new Date().toDateString()}`;
+  const runningCount = room.acs.filter((ac) => ac.running && ac.power_connected !== false).length;
 
   return (
-    <div>
-      <Link to={`/?floor=${room.floor}`}>חזרה למפת הקומות</Link>
-      <h1>
-        {roomTitle(room)} – קומה {room.floor}
-      </h1>
+    <div className="room-page">
+      <Link className="room-back" to={`/?floor=${room.floor}`}>
+        מפת קומות / קומה {room.floor}
+      </Link>
+
+      <section className="hero">
+        <div>
+          <h1>{roomTitle(room)}</h1>
+          <p>
+            קומה {room.floor} · {room.acs.length === 1 ? "מזגן אחד" : `${room.acs.length} מזגנים`}
+          </p>
+          {room.sensors_stale && <Mark type="stale" />}
+        </div>
+        <div className="hero-stats">
+          <div className="hero-stat">
+            <strong>{temperatureText(room.temperature)}</strong>
+            <span>טמפרטורה</span>
+          </div>
+          <div className="hero-stat">
+            <strong>{presenceText(room.presence)}</strong>
+            <span>נוכחות</span>
+          </div>
+          <div className="hero-stat">
+            <strong>
+              <bdi>
+                {runningCount}/{room.acs.length}
+              </bdi>
+            </strong>
+            <span>דולקים</span>
+          </div>
+        </div>
+      </section>
+
       {!connected && (
         <p className="no-live" role="status">
           אין חיבור חי
         </p>
       )}
-      <p>
-        נוכחות: {presenceText(room.presence)} | טמפרטורה: {temperatureText(room.temperature)}{" "}
-        {room.sensors_stale && <Mark type="stale" />}
-      </p>
 
-      <h2>מזגנים</h2>
-      {room.acs.length === 0 && <p>אין מזגנים</p>}
-      <div className="ac-cards">
-        {room.acs.map((ac) => (
-          <AcControl
-            key={ac.id}
-            ac={ac}
-            canControl={room.can_control}
-            onCommand={() => setCommandsSent((n) => n + 1)}
-          />
-        ))}
+      <section>
+        <h2>מזגנים</h2>
+        {room.acs.length === 0 && <p className="room-empty">אין מזגנים</p>}
+        <div className="ac-cards">
+          {room.acs.map((ac) => (
+            <AcControl
+              key={ac.id}
+              ac={ac}
+              canControl={room.can_control}
+              onCommand={() => setCommandsSent((n) => n + 1)}
+            />
+          ))}
+        </div>
+      </section>
+
+      <div className="room-panels">
+        <Lessons roomId={room.id} version={lessonsVersion} />
+        <Journal room={room} version={journalVersion} />
       </div>
-
-      <Lessons roomId={room.id} version={lessonsVersion} />
-      <Journal room={room} version={journalVersion} />
     </div>
   );
 }
