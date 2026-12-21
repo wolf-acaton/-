@@ -48,7 +48,7 @@ class TestRealBuilding(unittest.TestCase):
         self.assertEqual(len(sim.acs), 183)
         self.assertIn("2C03", sim.rooms)          # a room with a name ("תפוח") and no number
         self.assertIn("120-D", sim.acs)           # AC-120-4 -> 120-D
-        self.assertEqual(sim.rooms["412"].kind, "computer")
+        self.assertEqual(sim.rooms["4C05"].kind, "computer")
         self.assertEqual(sim.rooms["103"].kind, "other")   # the principal's room: no lessons
 
     def test_real_day_runs(self):
