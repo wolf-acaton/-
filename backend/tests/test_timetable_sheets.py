@@ -162,7 +162,7 @@ class ComputerGridTest(unittest.TestCase):
             def list_tabs(self, spreadsheet_id):
                 return [(0, "יום ראשון ")]
 
-            def fetch_grid(self, spreadsheet_id, title):
+            def fetch_grid(self, spreadsheet_id, gid):
                 return COMPUTER, COMPUTER_MERGES
 
         source = all_sheets_source(FakeReader({}), names=lambda: {"אפרסק": "4C06", "אגוז": "4C02"},
@@ -295,3 +295,60 @@ class SyncTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FetchGridTest(unittest.TestCase):
+    """fetch_grid: בקשת getByDataFilter לפי gid, והמרה של התשובה לתאים ולמיזוגים (בלי רשת)."""
+
+    def test_request_and_answer(self):
+        import google_timetable
+
+        answer = {"sheets": [{"properties": {"sheetId": 7},
+                              "merges": [{"startRowIndex": 4, "endRowIndex": 9, "startColumnIndex": 3, "endColumnIndex": 4}],
+                              "data": [{"rowData": [{"values": [{"formattedValue": "יום שני"}]}, {},
+                                                    {"values": [{}, {"formattedValue": "מנגו 224"}]}]}]}]}
+        calls = []
+
+        class Resp:
+            status = 200
+            data = json.dumps(answer).encode("utf-8")
+
+        class Http:
+            def __init__(self, *a, **k):
+                pass
+
+            def request(self, method, url, body=None, headers=None):
+                calls.append((method, url, json.loads(body)))
+                return Resp()
+
+        with mock.patch.object(google_timetable, "_credentials", lambda: None), \
+                mock.patch.object(google_timetable, "_http", lambda: None), \
+                mock.patch("google.auth.transport.urllib3.AuthorizedHttp", Http):
+            values, merges = google_timetable.fetch_grid("abc", 7)
+        self.assertEqual(values, [["יום שני"], [], ["", "מנגו 224"]])
+        self.assertEqual(merges, [(4, 3, 8, 3)])
+        method, url, body = calls[0]
+        self.assertEqual(method, "POST")
+        self.assertIn("abc:getByDataFilter", url)
+        self.assertEqual(body["dataFilters"][0]["gridRange"]["sheetId"], 7)
+
+    def test_google_error_message_is_shown(self):
+        import google_timetable
+
+        class Resp:
+            status = 400
+            data = json.dumps({"error": {"message": "Unable to parse range"}}).encode("utf-8")
+
+        class Http:
+            def __init__(self, *a, **k):
+                pass
+
+            def request(self, *a, **k):
+                return Resp()
+
+        with mock.patch.object(google_timetable, "_credentials", lambda: None), \
+                mock.patch.object(google_timetable, "_http", lambda: None), \
+                mock.patch("google.auth.transport.urllib3.AuthorizedHttp", Http):
+            with self.assertRaises(TimetableUnavailable) as e:
+                google_timetable.fetch_grid("abc", 7)
+        self.assertIn("Unable to parse range", str(e.exception))

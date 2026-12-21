@@ -114,8 +114,16 @@ def _get_json(http, url, params):
     if resp.status in (403, 404):
         raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
     if resp.status >= 400:
-        raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}")
+        raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}{_google_message(resp)}")
     return json.loads(resp.data.decode("utf-8"))
+
+
+def _google_message(resp):
+    """ההסבר ש-Google מצרפת לשגיאה (למשל "Unable to parse range"), כדי שיהיה אפשר להבין מה קרה."""
+    try:
+        return ": " + json.loads(resp.data.decode("utf-8"))["error"]["message"][:200]
+    except Exception:
+        return ""
 
 
 def list_tabs(spreadsheet_id):
@@ -153,22 +161,29 @@ def fetch_values(spreadsheet_id, gid=None):
     return data.get("values", [])
 
 
-def fetch_grid(spreadsheet_id, title):
-    """(תאים, תאים ממוזגים) של לשונית לפי השם שלה. בגיליון חדרי המחשבים משך השיעור הוא גובה התא הממוזג.
-    תאים ממוזגים: [(שורה ראשונה, עמודה ראשונה, שורה אחרונה, עמודה אחרונה)], מאפס וכולל."""
+def fetch_grid(spreadsheet_id, gid):
+    """(תאים, תאים ממוזגים) של לשונית לפי ה-gid שלה. בגיליון חדרי המחשבים משך השיעור הוא גובה התא הממוזג.
+    תאים ממוזגים: [(שורה ראשונה, עמודה ראשונה, שורה אחרונה, עמודה אחרונה)], מאפס וכולל.
+    לפי gid ולא לפי שם: שמות כמו "יום שני " (עם רווחים) לא תמיד עוברים כטווח."""
     from google.auth.transport.urllib3 import AuthorizedHttp
 
     http = AuthorizedHttp(_credentials(), http=_http())
+    body = {"dataFilters": [{"gridRange": {"sheetId": gid}}], "includeGridData": True}
+    fields = "sheets(properties.sheetId,merges,data.rowData.values.formattedValue)"
     try:
-        data = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}", {
-            "ranges": "'" + title.replace("'", "''") + "'",
-            "fields": "sheets(merges,data.rowData.values.formattedValue)",
-        })
+        resp = http.request("POST", f"{SHEETS_API}/{spreadsheet_id}:getByDataFilter?fields={fields}",
+                            body=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
+        if resp.status in (403, 404):
+            raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
+        if resp.status >= 400:
+            raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}{_google_message(resp)}")
+        data = json.loads(resp.data.decode("utf-8"))
     except TimetableUnavailable:
         raise
     except Exception as e:
         raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
-    sheet = (data.get("sheets") or [{}])[0]
+    sheet = next((x for x in data.get("sheets", []) if x.get("properties", {}).get("sheetId") == gid),
+                 (data.get("sheets") or [{}])[0])
     rows = (sheet.get("data") or [{}])[0].get("rowData", [])
     values = [[c.get("formattedValue", "") for c in r.get("values", [])] for r in rows]
     merges = [(m.get("startRowIndex", 0), m.get("startColumnIndex", 0), m["endRowIndex"] - 1, m["endColumnIndex"] - 1)

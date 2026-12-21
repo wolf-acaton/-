@@ -110,12 +110,14 @@ def computer_sheet_source(value, reader=None):
     def source(day):
         r = reader or Reader()
         spreadsheet_id, _ = _sheet_id(value)
-        title = computer_tab_title(r.list_tabs(spreadsheet_id), day)
+        tabs = r.list_tabs(spreadsheet_id)
+        title = computer_tab_title(tabs, day)
         if title is None:
             if day.weekday() == 5:
                 return []
             raise TimetableUnavailable(f"אין לשונית \"יום {WEEKDAYS[day.weekday()]}\"")
-        values, merges = r.fetch_grid(spreadsheet_id, title)
+        gid = next(g for g, t in tabs if t == title)
+        values, merges = r.fetch_grid(spreadsheet_id, gid)
         return parse_computer_grid(values, merges)
 
     return source
