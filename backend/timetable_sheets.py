@@ -116,8 +116,7 @@ def computer_sheet_source(value, reader=None):
             if day.weekday() == 5:
                 return []
             raise TimetableUnavailable(f"אין לשונית \"יום {WEEKDAYS[day.weekday()]}\"")
-        gid = next(g for g, t in tabs if t == title)
-        values, merges = r.fetch_grid(spreadsheet_id, gid)
+        values, merges = r.fetch_grid(spreadsheet_id, title)
         return parse_computer_grid(values, merges)
 
     return source
