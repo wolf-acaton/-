@@ -12,3 +12,4 @@ dist/
 Thumbs.db
 .vite/
 backend/demo_schedule.json
+backend/assistant_docs_index*
