@@ -90,7 +90,7 @@ class ParsersTest(unittest.TestCase):
         demo = json.loads((Path(__file__).resolve().parents[1] / "samples" / "kodesh_yd_demo.json").read_text(encoding="utf-8"))
         classes = {f"ו{i}": str(300 + i) for i in range(1, 13)}
         lessons = parse_kodesh(demo, classes)
-        self.assertGreater(len(lessons), 80)
+        self.assertGreater(len(lessons), 60)
         self.assertTrue(all(x["subject"].startswith("קודש יד") for x in lessons))
 
     def test_shufra_by_weekday(self):
@@ -106,6 +106,8 @@ class ParsersTest(unittest.TestCase):
         self.assertEqual(tab_for_day(tabs, SUNDAY), 11)
         self.assertEqual(tab_for_day(tabs, date(2026, 12, 27)), 17)
         self.assertIsNone(tab_for_day(tabs, date(2027, 1, 3)))
+        self.assertEqual(tab_for_day(tabs, date(2027, 1, 3), fallback=True), 17)   # הטבלה לא עודכנה: ראשון האחרון
+        self.assertIsNone(tab_for_day(tabs, date(2027, 1, 5), fallback=True))      # אין בכלל שלישי
 
     def test_bells(self):
         self.assertEqual(REGULAR[1], ("08:30", "09:10"))

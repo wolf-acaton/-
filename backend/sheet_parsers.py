@@ -234,15 +234,18 @@ def hebrew_date(day):
     return hd.day, hd.month_name(hebrew=True)
 
 
-def tab_for_day(tabs, day):
+def tab_for_day(tabs, day, fallback=False):
     """הלשונית של day מתוך [(gid, "ראשון י טבת"), ...], או None.
-    מתאימים לפי היום בשבוע + התאריך העברי, כדי לא להתבלבל בין שני השבועות בגיליון."""
+    מתאימים לפי היום בשבוע + התאריך העברי, כדי לא להתבלבל בין שני השבועות בגיליון.
+    fallback: כשאין לשונית לתאריך (הטבלה הדו-שבועית לא עודכנה) – הלשונית האחרונה של אותו יום בשבוע."""
     weekday = WEEKDAYS[day.weekday()]
     hday, hmonth = hebrew_date(day)
+    same_weekday = []
     for gid, title in tabs:
         parts = title.split()
-        if len(parts) < 3 or parts[0] != weekday:
+        if not parts or parts[0] != weekday:
             continue
-        if _gematria(parts[1]) == hday and _month_key(" ".join(parts[2:])) == _month_key(hmonth):
+        same_weekday.append(gid)
+        if len(parts) >= 3 and _gematria(parts[1]) == hday and _month_key(" ".join(parts[2:])) == _month_key(hmonth):
             return gid
-    return None
+    return same_weekday[-1] if fallback and same_weekday else None

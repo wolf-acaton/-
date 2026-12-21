@@ -89,14 +89,15 @@ class Reader:
         return self.fetch(*_sheet_id(value))
 
     def day_values(self, value, day):
-        """התאים של הלשונית של day (גיליון התפוסה: לשונית לכל יום). None = אין לשונית ליום הזה."""
+        """התאים של הלשונית של day (גיליון התפוסה: לשונית לכל יום). None = אין לשונית ליום הזה.
+        כשהטבלה הדו-שבועית לא עודכנה, לוקחים את אותו יום בשבוע מהטבלה הקיימת: עדיף על יום בלי שיעורים בכלל."""
         if _is_file(value):  # קובץ דמו: {"ראשון י טבת": [[...]], ...}
             data = _read_file(value)
             tabs = list(enumerate(data)) if isinstance(data, dict) else []
-            gid = tab_for_day([(i, name) for i, name in tabs], day)
+            gid = tab_for_day([(i, name) for i, name in tabs], day, fallback=True)
             return data[tabs[gid][1]] if gid is not None else None
         spreadsheet_id, _ = _sheet_id(value)
-        gid = tab_for_day(self.list_tabs(spreadsheet_id), day)
+        gid = tab_for_day(self.list_tabs(spreadsheet_id), day, fallback=True)
         return None if gid is None else self.fetch(spreadsheet_id, gid)
 
 
