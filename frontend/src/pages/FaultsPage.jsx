@@ -52,25 +52,6 @@ function today() {
 }
 
 // משמש גם במסך "מה קורה עכשיו"
-export function Place({ fault }) {
-  return (
-    <>
-      <Link to={`/rooms/${fault.room_id}`}>חדר {fault.room_id}</Link>
-      <div>
-        {fault.kind === "ac" ? "מזגן " : "חיישן "}
-        {fault.kind === "ac" ? (
-          <Link to={`/ac/${encodeURIComponent(fault.ac_tag)}`}>
-            <bdi>{fault.ac_tag}</bdi>
-          </Link>
-        ) : (
-          <bdi>{SENSOR_LABELS[fault.sensor] ?? fault.sensor}</bdi>
-        )}
-      </div>
-    </>
-  );
-}
-
-// משמש גם במסך "מה קורה עכשיו"
 export function Status({ fault }) {
   return (
     <span className="fault-pills">
@@ -82,7 +63,8 @@ export function Status({ fault }) {
   );
 }
 
-function Title({ fault }) {
+// משמש גם במסך "מה קורה עכשיו"
+export function Title({ fault }) {
   if (fault.kind === "ac") {
     return (
       <>

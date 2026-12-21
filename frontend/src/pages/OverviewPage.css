@@ -1,0 +1,154 @@
+/* תצוגת מזכירה והנהלה (#44), בעיצוב של #108. הצבעים מ-index.css, הבאנר מ-FloorMapPage.css */
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.overview .hero h1 {
+  margin: 0;
+}
+
+.overview-floors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.overview-floor,
+.overview-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.overview-floor {
+  padding: 16px 20px;
+  color: var(--text);
+  text-decoration: none;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.overview-floor:hover {
+  border-color: #c5dade;
+  box-shadow: var(--shadow-2);
+}
+
+.overview-floor h3 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.overview-floor p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.overview-bar {
+  height: 6px;
+  margin: 10px 0 12px;
+  border-radius: 3px;
+  background: var(--teal-soft);
+  overflow: hidden;
+}
+
+.overview-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--teal-3);
+}
+
+.overview-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.overview-row strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.overview-waste,
+.overview-waste strong {
+  color: var(--empty-text);
+}
+
+.overview-card {
+  padding: 18px 22px;
+}
+
+.overview-card h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.overview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.overview-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #edf2f3;
+}
+
+.overview-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.overview-fault {
+  min-width: 0;
+}
+
+.overview-fault-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.overview-fault-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.overview-fault-title a:hover {
+  color: var(--teal-3);
+  text-decoration: underline;
+}
+
+.overview-empty {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.overview-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--fault-soft);
+  color: var(--fault-text);
+}
