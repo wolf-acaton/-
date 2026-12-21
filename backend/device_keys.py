@@ -66,7 +66,7 @@ def main():
         for room_id in rooms:
             print(f"{room_id}  DEVICE_KEY={device_key(room_id)}  COMMAND_KEY={command_key(room_id)}")
     except MissingSecret as e:
-        raise SystemExit(f"{e}. Set it first, e.g.  set {SECRET_ENV}=...")
+        raise SystemExit(f"{e}. Set it first, e.g.  set {SECRET_ENV}=...") from None
 
 
 if __name__ == "__main__":

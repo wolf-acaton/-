@@ -271,7 +271,7 @@ function AddAc({ onClose }) {
 
 function Details({ card }) {
   const rows = [
-    ["חדר", <Link to={`/rooms/${card.room_id}`}>חדר {card.room_id} (קומה {card.floor})</Link>],
+    ["חדר", <Link key="room" to={`/rooms/${card.room_id}`}>חדר {card.room_id} (קומה {card.floor})</Link>],
     ["ראשי או משני", card.is_main ? "ראשי" : "משני"],
     ["יצרן", card.manufacturer ?? "–"],
     ["דגם", card.model ?? "–"],

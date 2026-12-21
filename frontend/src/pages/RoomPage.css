@@ -1,56 +1,202 @@
+.room-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.room-page h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.room-back {
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.room-back:hover {
+  color: var(--teal);
+}
+
+.room-page .hero .mark {
+  display: inline-block;
+  margin-top: 8px;
+}
+
+.room-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
 .ac-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
 }
 
 .ac-card {
-  padding: 12px;
-  border: 2px solid #ccc;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 20px;
+}
+
+.ac-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .ac-card h3 {
-  margin: 0 0 8px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.ac-card h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ac-card h3 a:hover {
+  color: var(--teal);
+  text-decoration: underline;
+}
+
+.ac-state {
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ac-state-on {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.ac-state-off {
+  background: #f0f3f4;
+  color: var(--muted);
+}
+
+.ac-state-cut {
+  background: var(--fault-soft);
+  color: var(--fault-text);
+}
+
+.ac-line {
+  margin: 2px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ac-ok {
+  color: var(--teal-3);
 }
 
 .ac-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .ac-buttons button {
-  padding: 8px 16px;
-  font: inherit;
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.room-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.room-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 22px;
 }
 
 .lessons {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .lessons li {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  margin: 0 -12px;
+}
+
+.lesson-time {
+  min-width: 96px;
+  color: var(--muted);
+}
+
+.lesson-past {
+  color: var(--faint);
+}
+
+.lesson-now {
+  background: var(--teal-soft);
+  border-inline-start: 3px solid var(--teal-3);
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.lesson-now .lesson-time {
+  color: var(--teal);
+}
+
+.lesson-tag {
+  margin-inline-start: auto;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .lesson-cancelled {
-  color: #666;
+  color: var(--faint);
 }
 
-.lesson-cancelled span {
+.lesson-cancelled span:not(.lesson-tag) {
   text-decoration: line-through;
 }
 
 .journal {
-  width: 100%;
-  border-collapse: collapse;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow-y: auto;
 }
 
-.journal th,
-.journal td {
-  padding: 8px;
-  border-bottom: 1px solid #ddd;
-  text-align: start;
-  vertical-align: top;
+.journal li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.journal li:last-child {
+  border-bottom: none;
+}
+
+.journal-what {
+  margin: 0;
+  color: var(--text);
+}
+
+.journal-why {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--muted);
 }

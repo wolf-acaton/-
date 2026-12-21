@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
-import { AcPower, Mark, acRole, temperatureText } from "./RoomCard.jsx";
+import { Mark, acRole, temperatureText } from "./RoomCard.jsx";
 
 const ACTIONS = {
   on: "הדלקה",
@@ -59,26 +59,35 @@ export default function AcControl({ ac, canControl, onCommand }) {
     }
   }
 
+  const running = ac.running && !powerCut;
+  const stateText = powerCut && !relayUnsure ? "מנותק" : running ? "דולק" : "כבוי";
+  const stateClass = powerCut && !relayUnsure ? "cut" : running ? "on" : "off";
+
   return (
     <section className="ac-card">
-      <h3>
-        <Link to={`/ac/${encodeURIComponent(ac.tag)}`} title="כרטיס המזגן">
-          <bdi>{ac.tag}</bdi>
-        </Link>
-        {acRole(ac)}
-      </h3>
-      <div>
-        מצב: <AcPower running={ac.running && !powerCut} />
-        {powerCut && !relayUnsure && " (מנותק מהחשמל)"}
+      <div className="ac-card-head">
+        <h3>
+          <Link to={`/ac/${encodeURIComponent(ac.tag)}`} title="כרטיס המזגן">
+            <bdi>{ac.tag}</bdi>
+          </Link>
+          {acRole(ac)}
+        </h3>
+        <span className={`ac-state ac-state-${stateClass}`}>{stateText}</span>
       </div>
-      <div>טמפרטורה ליד המזגן: {temperatureText(ac.temp_near_ac)}</div>
-      <div>תקינות: {ac.status === "ok" ? "תקין" : <Mark type={ac.status} />}</div>
-      {ac.board_command && <div>{boardCommandText(ac.board_command)}</div>}
+      <p className="ac-line">טמפ' ליד המזגן: {temperatureText(ac.temp_near_ac)}</p>
+      <p className="ac-line">{ac.status === "ok" ? <span className="ac-ok">תקין</span> : <Mark type={ac.status} />}</p>
+      {ac.board_command && <p className="ac-line">{boardCommandText(ac.board_command)}</p>}
 
       {canControl && (
         <div className="ac-buttons">
           {possibleActions(ac, relayUnsure).map((action) => (
-            <button key={action} type="button" disabled={sending} onClick={() => send(action)}>
+            <button
+              key={action}
+              type="button"
+              className={action === "on" ? "primary" : undefined}
+              disabled={sending}
+              onClick={() => send(action)}
+            >
               {ACTIONS[action]}
             </button>
           ))}

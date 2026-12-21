@@ -436,50 +436,81 @@ function ExceptionsCard({ initial, canEdit }) {
 function PrecoolLearningCard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     apiGet("/api/precool-learning").then(setData).catch((e) => setError(errorText(e)));
   }, []);
 
-  const diffText = (diff) => (diff === null ? "—" : diff > 0 ? `+${diff}` : String(diff));
+  const learned = (data?.rooms ?? [])
+    .filter((r) => r.learned_min !== null)
+    .sort((a, b) => Math.abs(b.diff_min ?? 0) - Math.abs(a.diff_min ?? 0));
+  const less = learned.filter((r) => r.diff_min < 0).length;
+  const more = learned.filter((r) => r.diff_min > 0).length;
+  const notYet = (data?.rooms.length ?? 0) - learned.length;
+  const diffText = (diff) => (diff === null ? "—" : diff > 0 ? `+${diff}` : `−${Math.abs(diff)}`);
+  const diffClass = (diff) => (diff > 0 ? "precool-more" : diff < 0 ? "precool-less" : "");
+
   return (
     <section className="settings-card">
       <div className="settings-card-head">
         <div>
-          <h2>קירור מראש שלומד לבד – זמן לכל חדר</h2>
+          <h2>קירור מראש שלומד לבד</h2>
           {data && (
             <p className="settings-sub">
-              {data.enabled ? "הלמידה דולקת." : "הלמידה כבויה: כולם מתחילים לפי הזמן הקבוע."} חדר בלי מספיק
-              היסטוריה ממשיך לפי הזמן הקבוע.{" "}
-              {data.precool_today ? "" : "אין קירור מראש היום, והקבוע הוא של יום חם (BR-02)."}
+              {data.enabled ? "הלמידה דולקת" : "הלמידה כבויה · כולם מתחילים לפי הזמן הקבוע"}
+              {data.precool_today ? "" : " · אין קירור מראש היום, והקבוע הוא של יום חם (BR-02)"}
             </p>
           )}
         </div>
+        {learned.length > 0 && (
+          <div className="settings-actions">
+            <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+              {open ? "הסתרת החדרים" : "הצגת החדרים"}
+            </button>
+          </div>
+        )}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {!data && !error && <p>טוענת...</p>}
       {data && (
-        <table className="settings-table">
-          <thead>
-            <tr>
-              <th>חדר</th>
-              <th>פעמים שנלמדו</th>
-              <th>נלמד (דקות)</th>
-              <th>קבוע (דקות)</th>
-              <th>הפרש</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.rooms.map((r) => (
-              <tr key={r.room_id}>
-                <td>{r.name ? `${r.room_id} ${r.name}` : r.room_id}</td>
-                <td>{r.samples}</td>
-                <td>{r.learned_min ?? "אין מספיק היסטוריה"}</td>
-                <td>{r.fixed_min}</td>
-                <td>{diffText(r.diff_min)}</td>
+        <div className="precool-pills">
+          <span className="precool-pill">
+            נלמדו {learned.length} חדרים מתוך {data.rooms.length}
+          </span>
+          {less > 0 && <span className="precool-pill precool-less">{less} צריכים פחות זמן</span>}
+          {more > 0 && <span className="precool-pill precool-more">{more} צריכים יותר זמן</span>}
+        </div>
+      )}
+      {open && learned.length > 0 && (
+        <>
+          <table className="settings-table precool-table">
+            <thead>
+              <tr>
+                <th>חדר</th>
+                <th>נלמד (דקות)</th>
+                <th>קבוע (דקות)</th>
+                <th>הפרש</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {learned.map((r) => (
+                <tr key={r.room_id}>
+                  <td>{r.name ? `${r.room_id} ${r.name}` : r.room_id}</td>
+                  <td>{r.learned_min}</td>
+                  <td>{r.fixed_min}</td>
+                  <td className={diffClass(r.diff_min)}>
+                    <span dir="ltr">{diffText(r.diff_min)}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {notYet > 0 && (
+            <p className="settings-sub">
+              {notYet} חדרים עדיין בלי מספיק היסטוריה, ומתחילים לפי הזמן הקבוע
+            </p>
+          )}
+        </>
       )}
     </section>
   );

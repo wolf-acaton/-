@@ -78,7 +78,7 @@ def receive_readings(message: RoomMessage, device_key: Optional[str] = Header(No
             board = recheck_expired(conn, message.room_id, message.timestamp)
             backup = backup_settings(conn, message.room_id, message.timestamp)  # אחרון, כדי לשלוח את המצב אחרי כל הכללים
     except ReadingError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from None
     with connect() as conn:  # טרנזקציה נפרדת: תקלה בתזכורות לא מבטלת את שמירת הקריאה
         send_overdue_reminders(conn)
     return {"saved": saved, **checks, "night_shutdown": night, "computer_room_protection": protection,

@@ -13,7 +13,7 @@ def _parse_time(value):
     try:
         return datetime.fromisoformat(str(value))
     except ValueError:
-        raise ReadingError(f"זמן לא תקין: {value}")
+        raise ReadingError(f"זמן לא תקין: {value}") from None
 
 
 def _to_int_bool(value):
@@ -26,7 +26,7 @@ def _valid_board_url(url):
     """כתובת http תקינה של לוח, עם שם מחשב ופורט מספרי (אם יש). כתובת פגומה לא נשמרת."""
     try:
         parts = urlsplit(url)
-        parts.port  # זורק ValueError על פורט לא מספרי
+        _ = parts.port  # זורק ValueError על פורט לא מספרי
     except ValueError:
         return False
     return parts.scheme in ("http", "https") and bool(parts.hostname)

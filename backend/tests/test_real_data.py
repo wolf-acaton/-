@@ -55,10 +55,10 @@ class TestSurveyFile(unittest.TestCase):
     def test_counts(self):
         acs = load_acs()
         rooms = load_rooms(acs)
-        self.assertEqual(len(acs), 168)
-        self.assertEqual(len(rooms), 93)
-        self.assertEqual(len({a["tag"] for a in acs}), 168)
-        self.assertEqual({r["id"] for r in rooms if r["is_computer"]}, {"104", "412", "415", "4C03"})
+        self.assertEqual(len(acs), 183)
+        self.assertEqual(len(rooms), 102)
+        self.assertEqual(len({a["tag"] for a in acs}), 183)
+        self.assertEqual({r["id"] for r in rooms if r["is_computer"]}, {"104", "4C03", "4C05", "4C06"})
 
 
 class TestSeedReal(unittest.TestCase):
@@ -77,8 +77,8 @@ class TestSeedReal(unittest.TestCase):
         return self.conn.execute(sql, params).fetchone()
 
     def test_counts(self):
-        self.assertEqual(self.counts["rooms"], 93)
-        self.assertEqual(self.counts["acs"], 168)
+        self.assertEqual(self.counts["rooms"], 102)
+        self.assertEqual(self.counts["acs"], 183)
 
     def test_every_tag_opens_its_ac(self):
         ac = self.one("SELECT * FROM acs WHERE tag = 'AC-104-1'")
@@ -92,12 +92,12 @@ class TestSeedReal(unittest.TestCase):
         self.assertGreater(self.one("SELECT COUNT(*) n FROM acs WHERE needs_check = 1")["n"], 0)
 
     def test_not_working_ac_has_an_open_fault(self):
-        self.assertEqual(self.one("SELECT status FROM acs WHERE id = '412-A'")["status"], "faulty")
-        fault = self.one("SELECT * FROM faults WHERE ac_id = '412-A'")
+        self.assertEqual(self.one("SELECT status FROM acs WHERE id = '4C05-A'")["status"], "faulty")
+        fault = self.one("SELECT * FROM faults WHERE ac_id = '4C05-A'")
         self.assertEqual((fault["status"], fault["source"]), ("open", "caretaker"))
 
     def test_rooms_and_grades(self):
-        self.assertEqual(self.one("SELECT is_computer_room FROM rooms WHERE id = '415'")[0], 1)
+        self.assertEqual(self.one("SELECT is_computer_room FROM rooms WHERE id = '4C06'")[0], 1)
         # the principal's room: not a classroom, no grade and no lessons
         self.assertIsNone(self.one("SELECT grade_id FROM rooms WHERE id = '103'")[0])
         self.assertEqual(self.one("SELECT COUNT(*) FROM lessons WHERE room_id = '103'")[0], 0)
