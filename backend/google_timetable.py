@@ -153,6 +153,29 @@ def fetch_values(spreadsheet_id, gid=None):
     return data.get("values", [])
 
 
+def fetch_grid(spreadsheet_id, title):
+    """(תאים, תאים ממוזגים) של לשונית לפי השם שלה. בגיליון חדרי המחשבים משך השיעור הוא גובה התא הממוזג.
+    תאים ממוזגים: [(שורה ראשונה, עמודה ראשונה, שורה אחרונה, עמודה אחרונה)], מאפס וכולל."""
+    from google.auth.transport.urllib3 import AuthorizedHttp
+
+    http = AuthorizedHttp(_credentials(), http=_http())
+    try:
+        data = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}", {
+            "ranges": "'" + title.replace("'", "''") + "'",
+            "fields": "sheets(merges,data.rowData.values.formattedValue)",
+        })
+    except TimetableUnavailable:
+        raise
+    except Exception as e:
+        raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
+    sheet = (data.get("sheets") or [{}])[0]
+    rows = (sheet.get("data") or [{}])[0].get("rowData", [])
+    values = [[c.get("formattedValue", "") for c in r.get("values", [])] for r in rows]
+    merges = [(m.get("startRowIndex", 0), m.get("startColumnIndex", 0), m["endRowIndex"] - 1, m["endColumnIndex"] - 1)
+              for m in sheet.get("merges", [])]
+    return values, merges
+
+
 # ---------- מהגיליון לשיעורים ----------
 # TODO: להתאים למבנה האמיתי של הגיליון אחרי ש"dump" יראה אותו.
 # כרגע: טבלה עם שורת כותרות שיש בה לפחות חדר, שעת התחלה ושעת סיום.

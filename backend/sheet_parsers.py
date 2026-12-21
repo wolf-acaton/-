@@ -26,7 +26,8 @@ KODESH_HEADER = re.compile(r"^(יב|יג|יד)\s*(\d{1,2})$")
 TIME_RANGE = re.compile(r"(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})")
 HOUR_CELL = re.compile(r"^(\d{1,2}):(\d{2})$")
 # תא בגיליון התפוסה שאומר שהחדר לא בשימוש – לא מקררים
-NOT_IN_USE = ("שיפוצים", "מעבר", "סגור", "לא בשימוש")
+# וגם הערות שכתובות בתוך הטבלה ("חדרי סימולציות - בתאום עם ...") – הן לא שיעור
+NOT_IN_USE = ("שיפוצים", "מעבר", "סגור", "לא בשימוש", "בתאום")
 
 
 def _text(cell):
@@ -249,3 +250,90 @@ def tab_for_day(tabs, day, fallback=False):
         if len(parts) >= 3 and _gematria(parts[1]) == hday and _month_key(" ".join(parts[2:])) == _month_key(hmonth):
             return gid
     return same_weekday[-1] if fallback and same_weekday else None
+
+
+# ---------- חדרי מחשבים ----------
+# לשונית לכל יום ("יום ראשון"). בראש: שורת חדרים ("מנגו 224", "אפרסק 419"...),
+# בעמודה הראשונה שעות עגולות, ו-4 שורות לכל שעה (רבע שעה לשורה).
+# שיעור = תא בעמודה של חדר. המשך שלו = גובה התא הממוזג. תא שממוזג על כמה חדרים הוא הערה (למשל "עשרה בטבת").
+# בלשונית יש לפעמים כמה טבלאות (השבוע, ומתחת תבנית קבועה) – קוראים רק את הראשונה.
+
+COMPUTER_HEADER = re.compile(r"^\S+\s+\d{3}$")
+UNMERGED_MINUTES = 45  # תא שלא מוזג: שיעור אחד
+
+
+def _time_of(cell):
+    """"09:00" / "9:00" / 0.375 (שבר של יום, כמו ב-Excel) -> "09:00". אחרת None."""
+    text = _text(cell)
+    if HOUR_CELL.match(text):
+        return _hhmm(text)
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if 0 < value < 1:
+        minutes = round(value * 24 * 60)
+        return f"{minutes // 60:02d}:{minutes % 60:02d}"
+    return None
+
+
+def _plus(hhmm, minutes):
+    return (datetime.strptime(hhmm, "%H:%M") + timedelta(minutes=minutes)).strftime("%H:%M")
+
+
+def computer_tab_title(tabs, day):
+    """השם של הלשונית של day: "יום ראשון" (בלי "עותק של..."). None כשאין."""
+    wanted = f"יום {WEEKDAYS[day.weekday()]}"
+    for _, title in tabs:
+        if " ".join(title.split()) == wanted:
+            return title
+    return None
+
+
+def parse_computer_grid(values, merges):
+    """לשונית של יום בגיליון חדרי המחשבים -> שיעורים. room = הטקסט מהכותרת ("אפרסק 419"); מוצאים אותו במסד אחר כך."""
+    header = None
+    for i, row in enumerate(values):
+        if sum(1 for c in row if COMPUTER_HEADER.match(_text(c))) >= 5:
+            header = i
+            break
+    if header is None:
+        raise ValueError("לא מצאתי שורת חדרים (למשל \"מנגו 224\")")
+    rooms = {j: " ".join(_text(c).split()) for j, c in enumerate(values[header]) if COMPUTER_HEADER.match(_text(c))}
+    end = len(values)
+    for i in range(header + 1, len(values)):
+        if sum(1 for c in values[i] if COMPUTER_HEADER.match(_text(c))) >= 5:
+            end = i  # הטבלה הבאה
+            break
+
+    # עמודת השעות: משמאל לחדרים (בחלק מהלשוניות A, בחלק B)
+    first_room = min(rooms)
+    time_col = next((j for j in range(first_room)
+                     if any(_time_of(_cell(values[i], j)) for i in range(header + 1, end))), 0)
+
+    times, current, step = {}, None, 0
+    for i in range(header + 1, end):
+        t = _time_of(_cell(values[i], time_col))
+        if t:
+            current, step = t, 0
+        elif current:
+            step += 1
+        if current:
+            times[i] = _plus(current, 15 * step)
+
+    spans = {(r1, c1): (r2, c2) for r1, c1, r2, c2 in merges}
+    lessons = []
+    for i in range(header + 1, end):
+        if i not in times:
+            continue
+        for j, room in rooms.items():
+            text = " ".join(_cell(values[i], j).split())
+            if not text:
+                continue
+            r2, c2 = spans.get((i, j), (i, j))
+            if c2 > j and any(k in rooms for k in range(j + 1, c2 + 1)):
+                continue  # ממוזג על כמה חדרים: הערה, לא שיעור
+            last = min(r2, end - 1)
+            finish = _plus(times.get(last, times[i]), 15) if r2 > i else _plus(times[i], UNMERGED_MINUTES)
+            lessons.append({"room": room, "start": times[i], "end": finish, "subject": text})
+    return lessons
