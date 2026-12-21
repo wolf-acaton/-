@@ -112,7 +112,7 @@ def _get_json(http, url, params):
     from urllib.parse import urlencode
     resp = http.request("GET", f"{url}?{urlencode(params)}")
     if resp.status in (403, 404):
-        raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
+        raise TimetableUnavailable(f"אין לחשבון גישה לגיליון, או שהקישור שגוי{_google_message(resp)}")
     if resp.status >= 400:
         raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}{_google_message(resp)}")
     return json.loads(resp.data.decode("utf-8"))
@@ -161,29 +161,23 @@ def fetch_values(spreadsheet_id, gid=None):
     return data.get("values", [])
 
 
-def fetch_grid(spreadsheet_id, gid):
-    """(תאים, תאים ממוזגים) של לשונית לפי ה-gid שלה. בגיליון חדרי המחשבים משך השיעור הוא גובה התא הממוזג.
+def fetch_grid(spreadsheet_id, title):
+    """(תאים, תאים ממוזגים) של לשונית לפי השם שלה. בגיליון חדרי המחשבים משך השיעור הוא גובה התא הממוזג.
     תאים ממוזגים: [(שורה ראשונה, עמודה ראשונה, שורה אחרונה, עמודה אחרונה)], מאפס וכולל.
-    לפי gid ולא לפי שם: שמות כמו "יום שני " (עם רווחים) לא תמיד עוברים כטווח."""
+    GET עם ranges (ולא getByDataFilter: הוא צריך הרשאת כתיבה, ולחשבון יש רק קריאה)."""
     from google.auth.transport.urllib3 import AuthorizedHttp
 
     http = AuthorizedHttp(_credentials(), http=_http())
-    body = {"dataFilters": [{"gridRange": {"sheetId": gid}}], "includeGridData": True}
-    fields = "sheets(properties.sheetId,merges,data.rowData.values.formattedValue)"
     try:
-        resp = http.request("POST", f"{SHEETS_API}/{spreadsheet_id}:getByDataFilter?fields={fields}",
-                            body=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
-        if resp.status in (403, 404):
-            raise TimetableUnavailable("אין לחשבון גישה לגיליון, או שהקישור שגוי")
-        if resp.status >= 400:
-            raise TimetableUnavailable(f"Google החזירה שגיאה {resp.status}{_google_message(resp)}")
-        data = json.loads(resp.data.decode("utf-8"))
+        data = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}", {
+            "ranges": "'" + title.replace("'", "''") + "'",
+            "fields": "sheets(merges,data.rowData.values.formattedValue)",
+        })
     except TimetableUnavailable:
         raise
     except Exception as e:
         raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
-    sheet = next((x for x in data.get("sheets", []) if x.get("properties", {}).get("sheetId") == gid),
-                 (data.get("sheets") or [{}])[0])
+    sheet = (data.get("sheets") or [{}])[0]
     rows = (sheet.get("data") or [{}])[0].get("rowData", [])
     values = [[c.get("formattedValue", "") for c in r.get("values", [])] for r in rows]
     merges = [(m.get("startRowIndex", 0), m.get("startColumnIndex", 0), m["endRowIndex"] - 1, m["endColumnIndex"] - 1)
