@@ -11,7 +11,8 @@ from unittest import mock
 from bells import REGULAR, WINTER, is_winter
 from db.database import connect
 from db.seed import seed
-from sheet_parsers import class_key, parse_kodesh, parse_rooms_grid, parse_shufra, room_id, tab_for_day
+from sheet_parsers import (class_key, computer_tab_title, parse_computer_grid, parse_kodesh, parse_rooms_grid,
+                           parse_shufra, room_id, tab_for_day)
 from timetable import TimetableUnavailable, sync_timetable
 from timetable_sheets import all_sheets_source, combine
 
@@ -30,6 +31,9 @@ ROOMS_GRID = [
     ["", "בתאום מראש בלבד!!!"],
     ["", "אולם חצר", "ספריה"],
     ["1", "", "ספריה"],
+    ["", "407"],
+    ["", "חדרי סימולציות"],
+    ["1", "חדרי סימולציות - בתאום עם המורה בלבד"],
     ["", "206", "302ד"],
     ["0", "ה/1", "ו'3"],
     ["1", "ה1", ""],
@@ -73,6 +77,7 @@ class ParsersTest(unittest.TestCase):
         self.assertNotIn(("109", "10:10"), by)                      # "שיפוצים" = לא בשימוש
         self.assertIn(("206", "08:30"), by)                         # הקומה השנייה, שורת "0" היא שורת הכיתות
         self.assertNotIn(("109", "08:30"), [(k[0], k[1]) for k, v in by.items() if v["subject"] == "ספריה"])
+        self.assertNotIn("407", [x["room"] for x in lessons])          # הערה בתוך הטבלה, לא שיעור
 
     def test_kodesh_uses_bells_and_class_rooms(self):
         lessons = parse_kodesh(KODESH_YB, {"ד11": "109", "ד12": "108"})
@@ -113,6 +118,59 @@ class ParsersTest(unittest.TestCase):
         self.assertEqual(REGULAR[1], ("08:30", "09:10"))
         self.assertEqual(REGULAR[8], ("14:20", "15:00"))
         self.assertNotEqual(REGULAR[6], WINTER[6])
+
+
+ROOMS_HEADER = ["", "מנגו 224", "תות 223", "גפן 222", "אפרסק 419", "אגוז 406", "", "הערות"]
+COMPUTER = [
+    ["יום ראשון"],
+    ROOMS_HEADER,
+    ["", "תוכנות גרפיקה"],                       # לפני השעה הראשונה: תיאור החדר
+    ["09:00", "", "", "", "", "", "", "בהוראת ההנהלה"],
+    ["", "עשרה בטבת"],                          # ממוזג על כמה חדרים: הערה
+    ["", "", "", "", "תכנות ו'3"],              # 09:30, ממוזג עד 10:44
+    [""],
+    ["0.4166666666666667", "", "", "", "", "ה12"],   # 10:00 כשבר של יום, לא ממוזג
+    [""], [""], [""],
+    ["11:00"],
+    [""],
+    ROOMS_HEADER,                                # הטבלה השנייה (תבנית) – לא נקראת
+    ["09:00", "לא לקרוא"],
+]
+COMPUTER_MERGES = [(4, 1, 8, 3), (5, 4, 9, 4)]
+
+
+class ComputerGridTest(unittest.TestCase):
+    def test_merged_cells_are_the_length(self):
+        got = [(x["room"], x["start"], x["end"], x["subject"]) for x in parse_computer_grid(COMPUTER, COMPUTER_MERGES)]
+        self.assertEqual(got, [("אפרסק 419", "09:30", "10:45", "תכנות ו'3"),
+                               ("אגוז 406", "10:00", "10:45", "ה12")])
+
+    def test_no_rooms_header(self):
+        with self.assertRaises(ValueError):
+            parse_computer_grid([["09:00", "x"]], [])
+
+    def test_tab_of_the_weekday(self):
+        tabs = [(1, "עותק של יום ראשון  1"), (2, " יום שני "), (3, "יום ראשון "), (4, "יום רביעי עם מבחני האיגוד")]
+        self.assertEqual(computer_tab_title(tabs, SUNDAY), "יום ראשון ")
+        self.assertEqual(computer_tab_title(tabs, date(2026, 12, 21)), " יום שני ")
+        self.assertIsNone(computer_tab_title(tabs, date(2026, 12, 23)))   # רביעי: רק "עם מבחני האיגוד"
+
+    def test_through_the_source(self):
+        from timetable_sheets import computer_sheet_source
+
+        class Grid:
+            def list_tabs(self, spreadsheet_id):
+                return [(0, "יום ראשון ")]
+
+            def fetch_grid(self, spreadsheet_id, title):
+                return COMPUTER, COMPUTER_MERGES
+
+        source = all_sheets_source(FakeReader({}), names=lambda: {"אפרסק": "4C06", "אגוז": "4C02"},
+                                   winter=lambda: False, computer=computer_sheet_source("abc", Grid()))
+        with mock.patch.dict("os.environ", {"AKLIMA_SHEET_ROOMS": "", "AKLIMA_SHEET_KODESH_YB": "",
+                                            "AKLIMA_SHEET_SHUFRA": ""}):
+            got = {(x["room"], x["start"]) for x in source(SUNDAY)}
+        self.assertEqual(got, {("4C06", "09:30"), ("4C02", "10:00")})
 
 
 class CombineTest(unittest.TestCase):

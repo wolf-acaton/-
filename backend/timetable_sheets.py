@@ -23,7 +23,9 @@ from pathlib import Path
 
 from assistant import setting
 from bells import is_winter
-from sheet_parsers import parse_kodesh, parse_rooms_grid, parse_shufra, tab_for_day
+from sheet_parsers import (computer_tab_title, parse_computer_grid, parse_kodesh, parse_rooms_grid, parse_shufra,
+                           room_id, tab_for_day)
+from sheet_parsers import WEEKDAYS
 from timetable import TimetableUnavailable
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -75,11 +77,11 @@ def _read_file(value):
 class Reader:
     """קורא לשונית מגיליון או מקובץ. fetch / list_tabs ניתנים להחלפה בבדיקות."""
 
-    def __init__(self, fetch=None, list_tabs=None):
-        if fetch is None or list_tabs is None:
-            from google_timetable import fetch_values, list_tabs as google_tabs
-            fetch, list_tabs = fetch or fetch_values, list_tabs or google_tabs
-        self.fetch, self.list_tabs = fetch, list_tabs
+    def __init__(self, fetch=None, list_tabs=None, fetch_grid=None):
+        if fetch is None or list_tabs is None or fetch_grid is None:
+            from google_timetable import fetch_grid as google_grid, fetch_values, list_tabs as google_tabs
+            fetch, list_tabs, fetch_grid = fetch or fetch_values, list_tabs or google_tabs, fetch_grid or google_grid
+        self.fetch, self.list_tabs, self.fetch_grid = fetch, list_tabs, fetch_grid
 
     def values(self, value):
         """התאים של הלשונית שבקישור (או הראשונה)."""
@@ -99,6 +101,24 @@ class Reader:
         spreadsheet_id, _ = _sheet_id(value)
         gid = tab_for_day(self.list_tabs(spreadsheet_id), day, fallback=True)
         return None if gid is None else self.fetch(spreadsheet_id, gid)
+
+
+def computer_sheet_source(value, reader=None):
+    """גיליון חדרי המחשבים (AKLIMA_TIMETABLE_SHEET): הלשונית "יום ראשון" / "יום שני"... של היום.
+    משך שיעור לפי גובה התא הממוזג, ולכן קוראים את הגיליון עם המיזוגים."""
+
+    def source(day):
+        r = reader or Reader()
+        spreadsheet_id, _ = _sheet_id(value)
+        title = computer_tab_title(r.list_tabs(spreadsheet_id), day)
+        if title is None:
+            if day.weekday() == 5:
+                return []
+            raise TimetableUnavailable(f"אין לשונית \"יום {WEEKDAYS[day.weekday()]}\"")
+        values, merges = r.fetch_grid(spreadsheet_id, title)
+        return parse_computer_grid(values, merges)
+
+    return source
 
 
 def room_names():
@@ -204,7 +224,17 @@ def all_sheets_source(reader=None, names=room_names, winter=winter_now, computer
                 problem = {"room": f"חדרי מחשבים – הגיליון לא נקרא: {e}", "start": "00:00", "end": "00:01"}
 
         aliases = names()
-        resolve = lambda rows: [{**x, "room": aliases.get(x["room"], x["room"])} for x in rows]  # noqa: E731
+
+        def find(text):
+            """"אפרסק 419" -> לפי הטקסט, לפי השם ("אפרסק") או לפי המספר ("419")."""
+            text = str(text)
+            if text in aliases:
+                return aliases[text]
+            first = text.split()[0] if text.split() else text
+            number = room_id(text)
+            return aliases.get(first) or aliases.get(number) or number or text
+
+        resolve = lambda rows: [{**x, "room": find(x["room"])} for x in rows]  # noqa: E731
         return combine(resolve(first), resolve(last)) + ([problem] if problem else [])
 
     source.rooms = None  # המקור אחראי על כל החדרים
@@ -219,13 +249,13 @@ def _preview(day_text=None):
     from datetime import date
 
     from db.database import connect
-    from google_timetable import default_sheet_source, sheet_config
+    from google_timetable import sheet_config
 
     day = date.fromisoformat(day_text) if day_text else date.today()
     if not configured():
         sys.exit("לא הוגדר אף גיליון. ההסבר ב-README: \"כל הגיליונות של מערכת השעות\".")
     try:
-        lessons = all_sheets_source(computer=default_sheet_source() if sheet_config() else None)(day)
+        lessons = all_sheets_source(computer=computer_sheet_source(setting("AKLIMA_TIMETABLE_SHEET")) if sheet_config() else None)(day)
     except TimetableUnavailable as e:
         sys.exit(f"שגיאה: {e}")
     with connect() as conn:
