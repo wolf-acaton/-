@@ -32,6 +32,15 @@ uvicorn main:app --reload
 בודקים שהשרת עובד: נכנסים ל-http://localhost:8000/api/health
 וצריך לראות `{"status":"ok","system":"aklima"}`.
 
+## סוד ההתחברות (#130)
+
+טוקני הכניסה (שמקבלים ב-`/api/login`) חתומים עם `AKLIMA_SECRET`. אין לזה ערך ברירת מחדל בקוד - **בלי `AKLIMA_SECRET` השרת מסרב לעלות בכלל**, כי בלעדיו אי אפשר להתחבר למערכת, ומי שרואה את הקוד ב-GitHub היה יכול לחשב טוקן תקין לכל משתמש.
+
+- מגדירים לפני ההרצה: `set AKLIMA_SECRET=<סוד ארוך>` (ב-PowerShell: `$env:AKLIMA_SECRET="<סוד ארוך>"`). הסוד לא נכתב בקוד ולא עולה ל-Git (`backend/.env.example` מסביר את זה גם כן).
+- הקוד: `backend/auth/tokens.py` (`_secret()`), והבדיקה בעלייה ב-`backend/main.py`.
+- `demo.bat` מגדיר סוד הדגמה קבוע (`aklima-demo-login-secret`), כך שהדמו עובד בלי שום הגדרה ידנית.
+- בבדיקות: `backend/tests/__init__.py` מגדיר סוד קבוע (`test-secret`) לכל הבדיקות.
+
 ## מפתח לכל מכשיר חדר (#114)
 
 כל קריאה ל-`POST /api/sensors/readings` חייבת לשאת את המפתח של החדר שלה בכותרת `X-Aklima-Key`. בלי מפתח, או עם מפתח של חדר אחר, השרת מחזיר 401 ולא שומר כלום.

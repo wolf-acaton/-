@@ -6,10 +6,22 @@ import os
 import time
 
 TOKEN_HOURS = 12
+SECRET_ENV = "AKLIMA_SECRET"
+
+
+class MissingSecret(Exception):
+    pass
 
 
 def _secret():
-    return os.environ.get("AKLIMA_SECRET", "aklima-dev-secret-change-me").encode("utf-8")
+    """הסוד שחותם על טוקני הכניסה (אישיו #130). בלי AKLIMA_SECRET בסביבה - אין כניסה בכלל.
+
+    אין ערך ברירת מחדל בקוד: מי שרואה את הקוד ב-GitHub לא יכול לחשב טוקן תקין לאף משתמש.
+    """
+    secret = os.environ.get(SECRET_ENV)
+    if not secret:
+        raise MissingSecret(f"{SECRET_ENV} is not set")
+    return secret.encode("utf-8")
 
 
 def _b64(data):
