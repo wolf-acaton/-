@@ -636,7 +636,7 @@ button.bell[aria-pressed="true"] {
   margin-bottom: 16px;
 }
 
-.add-fault select,
+.add-fault input,
 .add-fault textarea {
   display: block;
   box-sizing: border-box;
@@ -898,4 +898,20 @@ tr.inactive td {
 
 .main tr.urgent td {
   background: var(--fault-soft);
+}
+
+/* ---------- בחירת חדר בהקלדה (#108) ---------- */
+
+.room-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.add-fault .room-field {
+  margin-bottom: 16px;
+}
+
+.add-fault .room-field label {
+  margin-bottom: 0;
 }

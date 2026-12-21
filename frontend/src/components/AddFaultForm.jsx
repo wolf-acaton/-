@@ -8,16 +8,16 @@ import { useEffect, useState } from "react";
 import { apiGet, apiPost } from "../api.js";
 import { useAuth } from "../useAuth.jsx";
 import { errorText, useSave } from "../useSave.js";
+import RoomField from "./RoomField.jsx";
 
 const MAX_DESCRIPTION = 1000; // כמו בשרת (backend/faults.py)
 const EMPTY_FAULT = { ac_id: "", description: "" };
 
-// קודם בוחרים חדר (לפי קומות), ואז רק המזגנים של החדר מופיעים ככפתורים.
-// בחדר עם מזגן אחד הוא נבחר לבד. מספר החדר בתחילת השם, כדי שאפשר יהיה להקליד אותו ברשימה.
+// קודם מקלידים חדר, ואז רק המזגנים של החדר מופיעים ככפתורים.
+// בחדר עם מזגן אחד הוא נבחר לבד.
 function AcPicker({ rooms, value, onChange }) {
   const [roomId, setRoomId] = useState(() => rooms.find((r) => r.acs.some((ac) => ac.id === value))?.id ?? "");
   const withAcs = rooms.filter((room) => room.acs.length > 0);
-  const floors = [...new Set(withAcs.map((room) => room.floor))].sort((a, b) => a - b);
   const room = withAcs.find((r) => r.id === roomId);
 
   function pickRoom(id) {
@@ -28,23 +28,7 @@ function AcPicker({ rooms, value, onChange }) {
 
   return (
     <>
-      <label>
-        חדר
-        <select value={roomId} onChange={(e) => pickRoom(e.target.value)}>
-          <option value="">בחירת חדר</option>
-          {floors.map((floor) => (
-            <optgroup key={floor} label={`קומה ${floor}`}>
-              {withAcs
-                .filter((r) => r.floor === floor)
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name ? `${r.id} · ${r.name}` : r.id}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <RoomField rooms={withAcs} value={roomId} onChange={pickRoom} />
       {room && (
         <div className="add-fault-acs">
           <span className="add-fault-label">מזגן</span>
