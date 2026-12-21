@@ -55,9 +55,9 @@ class TestSurveyFile(unittest.TestCase):
     def test_counts(self):
         acs = load_acs()
         rooms = load_rooms(acs)
-        self.assertEqual(len(acs), 182)
-        self.assertEqual(len(rooms), 101)
-        self.assertEqual(len({a["tag"] for a in acs}), 182)
+        self.assertEqual(len(acs), 183)
+        self.assertEqual(len(rooms), 102)
+        self.assertEqual(len({a["tag"] for a in acs}), 183)
         self.assertEqual({r["id"] for r in rooms if r["is_computer"]}, {"104", "412", "415", "4C03"})
 
 
@@ -77,8 +77,8 @@ class TestSeedReal(unittest.TestCase):
         return self.conn.execute(sql, params).fetchone()
 
     def test_counts(self):
-        self.assertEqual(self.counts["rooms"], 101)
-        self.assertEqual(self.counts["acs"], 182)
+        self.assertEqual(self.counts["rooms"], 102)
+        self.assertEqual(self.counts["acs"], 183)
 
     def test_every_tag_opens_its_ac(self):
         ac = self.one("SELECT * FROM acs WHERE tag = 'AC-104-1'")

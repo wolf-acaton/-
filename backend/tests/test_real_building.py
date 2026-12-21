@@ -93,7 +93,7 @@ class TestRealBuildingDay(unittest.TestCase):
             rooms = conn.execute("SELECT COUNT(DISTINCT room_id) n FROM sensor_readings").fetchone()["n"]
             acs = conn.execute("SELECT COUNT(DISTINCT ac_id) n FROM sensor_readings "
                                "WHERE ac_id IS NOT NULL").fetchone()["n"]
-        self.assertEqual((rooms, acs), (101, 182))
+        self.assertEqual((rooms, acs), (102, 183))
 
     def test_no_current_without_a_contactor(self):
         with self.conn() as conn:
@@ -122,7 +122,7 @@ class TestRealBuildingDay(unittest.TestCase):
         with self.conn() as conn:
             rooms = conn.execute("SELECT * FROM rooms ORDER BY id").fetchall()
             states = rooms_state(conn, rooms)
-        self.assertEqual(len(states), 101)
+        self.assertEqual(len(states), 102)
         by_id = {s["id"]: s for s in states}
         self.assertEqual(by_id["2C03"]["name"], "תפוח")
         self.assertIsNone(by_id["101"]["name"])
@@ -138,13 +138,13 @@ class TestRealBuildingDay(unittest.TestCase):
     def test_savings_report_without_power(self):
         with self.conn() as conn:
             report = savings_report(conn)
-        self.assertEqual(report["acs_total"], 182)
+        self.assertEqual(report["acs_total"], 183)
 
     def test_work_hours_and_log(self):
         with self.conn() as conn:
             hours = get_work_hours(conn, now=f"{DAY}T23:30:00")
             log = get_decisions(conn, ac_id="2C03-A", limit=10)
-        self.assertEqual(len(hours), 182)
+        self.assertEqual(len(hours), 183)
         self.assertTrue(all(h["work_hours"] >= 0 for h in hours))
         self.assertTrue(any(d["source"] == "dashboard" for d in log))
 
@@ -165,7 +165,7 @@ class TestRealBuildingRules(unittest.TestCase):
             everything = self.visible(conn, "caretaker")
             d = self.visible(conn, "secretary_d")
             v = self.visible(conn, "secretary_v")
-            self.assertEqual(len(everything), 101)
+            self.assertEqual(len(everything), 102)
             self.assertEqual(self.visible(conn, "management"), everything)
             self.assertIn("101", d)
             self.assertNotIn("103", d)      # the principal's room: no grade
