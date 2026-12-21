@@ -113,6 +113,14 @@ def room_names():
     return names
 
 
+def room_ids():
+    """(כל החדרים, חדרי המחשבים) – בשביל לצמצם את הסנכרון כשגיליון חדרי המחשבים לא נקרא."""
+    from db.database import connect
+    with connect() as conn:
+        rows = conn.execute("SELECT id, is_computer_room FROM rooms").fetchall()
+    return {r["id"] for r in rows}, {r["id"] for r in rows if r["is_computer_room"]}
+
+
 def winter_now():
     from db.database import connect
     with connect() as conn:
@@ -144,9 +152,12 @@ def combine(first, last):
     return out
 
 
-def all_sheets_source(reader=None, names=room_names, winter=winter_now, computer=None):
+def all_sheets_source(reader=None, names=room_names, winter=winter_now, computer=None, rooms=room_ids):
     """מקור לסנכרון (timetable.sync_timetable): מחזיר את השיעורים של היום מכל הגיליונות.
-    computer: המקור של חדרי המחשבים (google_timetable), אם הוגדר."""
+    computer: המקור של חדרי המחשבים (google_timetable), אם הוגדר.
+
+    גיליון חדרי המחשבים לא עוצר את השאר: כשהוא לא נקרא, הסנכרון לא נוגע בחדרי המחשבים
+    (נשארים לפי הגרסה האחרונה), השאר מתעדכנים, והתקלה מופיעה ברשימת השורות שלא נקלטו."""
 
     def read(label, func):
         try:
@@ -182,12 +193,19 @@ def all_sheets_source(reader=None, names=room_names, winter=winter_now, computer
         if shufra_value:
             first += read(SHUFRA[1], lambda: parse_shufra(r.values(shufra_value), day, {}))
 
+        source.rooms = None
+        problem = None
         if computer is not None:
-            first += read("חדרי מחשבים", lambda: computer(day))
+            try:
+                first += computer(day)
+            except Exception as e:  # כל תקלה בגיליון הזה – רק חדרי המחשבים נשארים כמו שהם
+                everything, computers = rooms()
+                source.rooms = everything - computers
+                problem = {"room": f"חדרי מחשבים – הגיליון לא נקרא: {e}", "start": "00:00", "end": "00:01"}
 
         aliases = names()
         resolve = lambda rows: [{**x, "room": aliases.get(x["room"], x["room"])} for x in rows]  # noqa: E731
-        return combine(resolve(first), resolve(last))
+        return combine(resolve(first), resolve(last)) + ([problem] if problem else [])
 
     source.rooms = None  # המקור אחראי על כל החדרים
     return source

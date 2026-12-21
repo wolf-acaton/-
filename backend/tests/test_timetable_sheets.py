@@ -170,6 +170,24 @@ class AllSheetsSourceTest(unittest.TestCase):
                 self.source(fail="shufra")(SUNDAY)
         self.assertIn("שופרא", str(e.exception))
 
+    def test_computer_sheet_failure_does_not_stop_the_others(self):
+        def broken(day):
+            raise TimetableUnavailable("לא מצאתי בגיליון שורת כותרות")
+        reader = FakeReader({"rooms": ROOMS_GRID, "yb": KODESH_YB, "shufra": SHUFRA})
+        source = all_sheets_source(reader, names=lambda: {"אגוז": "4C02"}, winter=lambda: False, computer=broken,
+                                   rooms=lambda: ({"108", "109", "4C02"}, {"4C02"}))
+        with mock.patch.dict("os.environ", ENV):
+            lessons = source(SUNDAY)
+        self.assertEqual(source.rooms, {"108", "109"})              # חדרי המחשבים נשארים כמו שהם
+        self.assertIn(("108", "08:30"), [(x["room"], x["start"]) for x in lessons])
+        self.assertTrue(any("חדרי מחשבים" in x["room"] for x in lessons))   # התקלה נראית ב-skipped
+
+        ok = all_sheets_source(reader, names=dict, winter=lambda: False, computer=lambda day: [],
+                               rooms=lambda: (set(), set()))
+        with mock.patch.dict("os.environ", ENV):
+            ok(SUNDAY)
+        self.assertIsNone(ok.rooms)
+
     def test_kodesh_needs_the_rooms_sheet(self):
         env = {"AKLIMA_SHEET_KODESH_YB": "yb"}
         with mock.patch.dict("os.environ", env, clear=False), \
