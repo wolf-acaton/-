@@ -210,9 +210,36 @@ def parse_values(values):
 # ---------- המקור ----------
 
 def computer_rooms():
+    """חדרי המחשבים, כמילון: איך שהחדר עשוי להיכתב בגיליון -> הקוד שלו במסד.
+
+    חדר נמצא לפי הקוד שלו ("4C05"), לפי השם שלו ("אננס" או "חדר אננס"),
+    ולפי המספר הישן שנשמר בהערות של המזגנים ("חדר מחשבים (מספר 412)").
+    """
     from db.database import connect
     with connect() as conn:
-        return {r["id"] for r in conn.execute("SELECT id FROM rooms WHERE is_computer_room = 1")}
+        rooms = conn.execute("SELECT id, name FROM rooms WHERE is_computer_room = 1").fetchall()
+        notes = conn.execute("SELECT room_id, notes FROM acs WHERE notes IS NOT NULL").fetchall()
+    ids = {r["id"] for r in rooms}
+    aliases = {}
+    for r in notes:
+        if r["room_id"] in ids:
+            for number in OLD_NUMBER.findall(r["notes"]):
+                aliases.setdefault(number, r["room_id"])
+    for r in rooms:
+        if r["name"]:
+            aliases[r["name"].strip()] = r["id"]
+            aliases[f"חדר {r['name'].strip()}"] = r["id"]
+        aliases[r["id"]] = r["id"]
+    return aliases
+
+
+OLD_NUMBER = re.compile(r"מספר (\d+)")
+
+
+def _room_of(text, scope):
+    """הקוד של החדר בשביל הטקסט מהגיליון, או None אם זה לא חדר מחשבים."""
+    text = " ".join(str(text).split())
+    return scope.get(text) if isinstance(scope, dict) else (text if text in scope else None)
 
 
 def sheet_source(spreadsheet_id, gid=None, fetch=fetch_values, rooms=computer_rooms):
@@ -221,8 +248,13 @@ def sheet_source(spreadsheet_id, gid=None, fetch=fetch_values, rooms=computer_ro
     def source(day):
         scope = rooms()
         lessons = parse_values(fetch(spreadsheet_id, gid))
-        source.rooms = scope  # הסנכרון לא נוגע בחדרים אחרים
-        return [l for l in lessons if l["room"] in scope]
+        source.rooms = set(scope.values()) if isinstance(scope, dict) else set(scope)  # הסנכרון לא נוגע בחדרים אחרים
+        found = []
+        for lesson in lessons:
+            room = _room_of(lesson["room"], scope)
+            if room:
+                found.append({**lesson, "room": room})
+        return found
 
     source.rooms = None
     return source
@@ -255,7 +287,7 @@ def _preview():
     spreadsheet_id, gid = _require_config()
     today = date.today().isoformat()
     lessons = sheet_source(spreadsheet_id, gid)(today)
-    lessons = [l for l in lessons if l.get("date") in (None, today)]
+    lessons = [lesson for lesson in lessons if lesson.get("date") in (None, today)]
     print(json.dumps(lessons, ensure_ascii=False, indent=1))
     print(f"{len(lessons)} שיעורים בחדרי המחשבים להיום ({today}).")
 

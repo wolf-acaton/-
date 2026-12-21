@@ -9,7 +9,7 @@ from unittest import mock
 
 from db.database import connect
 from db.seed import seed
-from google_timetable import parse_values, sheet_config, sheet_source
+from google_timetable import computer_rooms, parse_values, sheet_config, sheet_source
 from timetable import TimetableUnavailable, sync_timetable
 
 DAY = "2026-12-17"
@@ -88,6 +88,36 @@ class GoogleTimetableTest(unittest.TestCase):
         link = "https://docs.google.com/spreadsheets/d/1U_n90s9bOSPHXhvPcJjUmtetfVnvmRVzfWqKB3b1Iko/edit?gid=1552525628#gid=1552525628"
         with mock.patch.dict(os.environ, {"AKLIMA_TIMETABLE_SHEET": link}):
             self.assertEqual(sheet_config(), ("1U_n90s9bOSPHXhvPcJjUmtetfVnvmRVzfWqKB3b1Iko", 1552525628))
+
+
+
+class RealComputerRoomsTest(unittest.TestCase):
+    """בבניין האמיתי חדרי המחשבים נמצאים גם לפי השם וגם לפי המספר הישן."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path, _ = seed(Path(self.tmp) / "real.db", lessons_date=DAY)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_names_and_old_numbers(self):
+        with mock.patch.dict(os.environ, {"AKLIMA_DB": str(self.path)}):
+            aliases = computer_rooms()
+        for text, room in (("4C05", "4C05"), ("אננס", "4C05"), ("חדר אפרסק", "4C06"),
+                           ("412", "4C05"), ("415", "4C06"), ("אתרוג", "4C03"), ("104", "104")):
+            self.assertEqual(aliases.get(text), room, text)
+        self.assertNotIn("101", aliases)
+
+    def test_sheet_with_names(self):
+        values = [HEADER, ["17/12/2026", "חדר  אננס", "8:00", "8:45", "מחשבים", ""],
+                  ["17/12/2026", "415", "8:50", "9:35", "מחשבים", ""],
+                  ["17/12/2026", "101", "8:00", "8:45", "הלכה", ""]]
+        with mock.patch.dict(os.environ, {"AKLIMA_DB": str(self.path)}):
+            source = sheet_source("ID", fetch=lambda *_: values)
+            lessons = source(DAY)
+        self.assertEqual([lesson["room"] for lesson in lessons], ["4C05", "4C06"])
+        self.assertIn("4C03", source.rooms)
 
 
 if __name__ == "__main__":
