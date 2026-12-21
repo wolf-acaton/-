@@ -32,12 +32,18 @@
 וחיישן טמפרטורה תקול לא נספר.
 
 הערכים מהכלל BR-14 במסך הכללים. כשהכלל כבוי לא נפתח חשד (השליחה החוזרת של #17 נשארת).
+
+ניקוי: מזגן מלוכלך מקרר חלש, ולכן נראה כמו "לא מקרר". כשנפתח חשד כזה, בודקים כמה שעות עבד המזגן
+מאז הניקוי האחרון מול סף הניקוי (BR-15). מ-80% מהסף ומעלה, החשד אומר שכדאי לנקות,
+ושייתכן שיש גם תקלה נוספת. החשד נפתח כרגיל, רק עם ההערה.
 """
 
 import json
 import math
 from datetime import datetime, timedelta
 
+from cleaning import get_rule as cleaning_rule
+from decision_log import get_work_hours
 from faults import create_fault
 from room_state import RUNNING_MIN_AMPS
 
@@ -60,6 +66,7 @@ SETPOINT_MARGIN = 1.0              # בלי זרם: "לא דולק" רק כשה�
 LOOKBACK_HOURS = 24                # הכי רחוק שבודקים אם זה עדיין אותו מצב מתקלה שנסגרה
 MAX_GAP_MIN = 10                   # קריאה כל 5 דקות. פער גדול יותר = חסרים נתונים, מתחילים לספור מחדש
 DEFAULT_COOL_SETPOINT = 24.0
+CLEANING_HINT_SHARE = 0.8          # מ-80% מסף הניקוי ומעלה, החשד ל"לא מקרר" ממליץ גם לנקות
 
 NO_COOLING = "no_cooling"
 NO_RESPONSE = "no_response"
@@ -267,6 +274,17 @@ def _check_no_cooling(conn, ac, rows, now, params):
             f"אבל {temps}"), _parse(first["timestamp"])
 
 
+def _cleaning_hint(conn, ac_id, now):
+    """הערה לחשד "לא מקרר" כשהמזגן קרוב לסף הניקוי או עבר אותו. אחרת None."""
+    threshold = cleaning_rule(conn)["every_work_hours"]
+    hours = get_work_hours(conn, ac_id=ac_id, now=_iso(now))[0]["hours_since_cleaning"]
+    if hours < threshold * CLEANING_HINT_SHARE:
+        return None
+    percent = round(hours / threshold * 100)
+    return (f"עברו {hours:.0f} שעות עבודה מאז הניקוי האחרון ({percent}% מסף הניקוי של {threshold:g} שעות). "
+            f"כדאי לנקות את המזגן, ויכול להיות שיש גם תקלה נוספת.")
+
+
 # ---------- 3. צריכת חשמל חריגה ----------
 
 def _check_abnormal_power(ac, rows, now, params):
@@ -324,6 +342,10 @@ def run_fault_detection(conn, room_id, timestamp):
             description, started = found
             if previous is not None and started <= previous:
                 continue  # אותו מצב שכבר נבדק ונסגר (למשל "התראת שווא"): לא פותחים שוב
+            if kind == NO_COOLING:
+                hint = _cleaning_hint(conn, ac["id"], now)
+                if hint:
+                    description = f"{description}. {hint}"
             result = _open_suspect(conn, ac["id"], description, _iso(now))
             if result:
                 opened.append({"ac_id": ac["id"], "fault_id": result["id"], "kind": kind})
