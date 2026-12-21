@@ -138,6 +138,54 @@ class FaultDetectionBase(unittest.TestCase):
         return res.json()
 
 
+class TestCleaningHint(FaultDetectionBase):
+    """חשד "לא מקרר" במזגן שקרוב לסף הניקוי (BR-15): החשד אומר שכדאי לנקות, ושייתכן שיש תקלה נוספת."""
+
+    def set_hours_since_cleaning(self, hours, ac_id="101-A"):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE acs SET hours_since_cleaning = ? WHERE id = ?", (hours, ac_id))
+
+    def set_cleaning_threshold(self, hours):
+        with connect(self.path) as conn:
+            conn.execute("UPDATE rules SET params = ? WHERE code = 'BR-15'",
+                         (json.dumps({"every_work_hours": hours}),))
+
+    def test_at_80_percent_or_more_the_suspect_recommends_cleaning(self):
+        self.set_hours_since_cleaning(250)   # 83% מ-300
+        self.send_many("09:00", "09:20")
+        description = self.ac_faults()[0]["description"]
+        self.assertIn("20 דקות בלי ירידה בטמפרטורה", description)  # החשד עצמו לא השתנה
+        self.assertIn("כדאי לנקות את המזגן", description)
+        self.assertIn("יכול להיות שיש גם תקלה נוספת", description)
+        self.assertIn("מסף הניקוי של 300 שעות", description)
+        self.assertEqual(self.ac_status(), "suspect")
+
+    def test_past_the_threshold_also_recommends_cleaning(self):
+        self.set_hours_since_cleaning(420)
+        self.send_many("09:00", "09:20")
+        self.assertIn("כדאי לנקות", self.ac_faults()[0]["description"])
+
+    def test_below_80_percent_there_is_no_cleaning_note(self):
+        self.set_hours_since_cleaning(200)   # 67% מ-300
+        self.send_many("09:00", "09:20")
+        description = self.ac_faults()[0]["description"]
+        self.assertIn("20 דקות בלי ירידה בטמפרטורה", description)
+        self.assertNotIn("ניקוי", description)
+
+    def test_uses_the_threshold_from_the_rules_screen(self):
+        self.set_cleaning_threshold(100)
+        self.set_hours_since_cleaning(85)    # 85% מ-100
+        self.send_many("09:00", "09:20")
+        self.assertIn("מסף הניקוי של 100 שעות", self.ac_faults()[0]["description"])
+
+    def test_abnormal_power_gets_no_cleaning_note(self):
+        self.set_hours_since_cleaning(420)
+        self.send_many("09:00", "09:15", a_amps=HIGH, a_temp=COLD_AIR)
+        fault = self.ac_faults()[0]
+        self.assertIn("צריכת חשמל חריגה", fault["description"])
+        self.assertNotIn("ניקוי", fault["description"])
+
+
 class TestNoCooling(FaultDetectionBase):
     """מזגן שפועל 20 דקות בלי ירידה בטמפרטורה (קריטריון הקבלה של FR-26)."""
 
