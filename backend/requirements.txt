@@ -5,3 +5,4 @@ openpyxl>=3.1
 python-multipart>=0.0.9
 google-auth[urllib3]>=2.30
 google-auth-oauthlib>=1.2
+pyluach>=2.2

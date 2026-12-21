@@ -118,6 +118,20 @@ def _get_json(http, url, params):
     return json.loads(resp.data.decode("utf-8"))
 
 
+def list_tabs(spreadsheet_id):
+    """[(gid, שם הלשונית)] לפי הסדר בגיליון."""
+    from google.auth.transport.urllib3 import AuthorizedHttp
+
+    http = AuthorizedHttp(_credentials(), http=_http())
+    try:
+        meta = _get_json(http, f"{SHEETS_API}/{spreadsheet_id}", {"fields": "sheets.properties(sheetId,title)"})
+    except TimetableUnavailable:
+        raise
+    except Exception as e:
+        raise TimetableUnavailable(f"לא הצלחתי לקרוא מ-Google: {e}") from None
+    return [(s["properties"]["sheetId"], s["properties"]["title"]) for s in meta.get("sheets", [])]
+
+
 def fetch_values(spreadsheet_id, gid=None):
     """כל התאים של הלשונית (לפי gid, או הראשונה) כרשימת שורות של טקסט."""
     from urllib.parse import quote

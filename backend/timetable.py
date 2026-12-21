@@ -70,8 +70,11 @@ def file_source(path):
 
 
 def default_source():
-    """המקור: הגיליון ב-Google (AKLIMA_TIMETABLE_SHEET), אחרת קובץ (AKLIMA_TIMETABLE_FILE), אחרת None."""
+    """המקור: כל הגיליונות (timetable_sheets.py), או רק חדרי המחשבים (AKLIMA_TIMETABLE_SHEET), אחרת קובץ (AKLIMA_TIMETABLE_FILE), אחרת None."""
     from google_timetable import default_sheet_source, sheet_config  # הספריות של Google נטענות רק כשצריך
+    from timetable_sheets import all_sheets_source, configured
+    if configured():  # כל הגיליונות (קודש, שופרא, תפוסה) – וחדרי המחשבים בתוכם
+        return all_sheets_source(computer=default_sheet_source() if sheet_config() else None)
     if sheet_config():
         return default_sheet_source()
     path = os.environ.get("AKLIMA_TIMETABLE_FILE")

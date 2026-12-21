@@ -42,6 +42,7 @@ SETTING_KINDS = {
     "default_power_kw": "price",
     "monitoring_only": "flag",
     "precool_learning": "flag",
+    "winter_bells": "flag",
 }
 
 
