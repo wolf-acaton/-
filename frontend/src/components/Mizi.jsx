@@ -5,7 +5,6 @@
 // הציור עצמו נמצא ב-assets/kooli.svg ולא משתנה. העיניים והנורה נצבעות ומונפשות מ-Mizi.css.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import kooliSvg from "../assets/kooli.svg?raw";
 import { apiGet, apiPost } from "../api.js";
 import { errorText } from "../errorText.js";
@@ -23,7 +22,7 @@ function welcome(name) {
   return `היי${first ? ` ${first}` : ""}, אני מיזי! אפשר לשאול אותי כל דבר על המזגנים.`;
 }
 const STATUS_EVERY_MS = 60000;
-const HISTORY_SENT = 6; // כמה הודעות קודמות נשלחות, בשביל שאלות המשך ("ומה עם 204?")
+const HISTORY_SENT = 20; // כמה הודעות קודמות נשלחות, בשביל שאלות המשך ("ומה עם 204?"). 20 = המקסימום שהשרת מקבל
 const MAX_QUESTION = 400;
 
 // הרובוט המלא, ובכותרת רק הראש (אותו ציור, חתוך בעזרת viewBox)
@@ -35,26 +34,6 @@ const HEAD_ART = kooliSvg
 function Art({ svg, className }) {
   // הקובץ שלנו, קבוע בקוד – לא קלט של משתמשת
   return <span className={className} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
-function Sources({ sources }) {
-  if (!sources?.length) return null;
-  return (
-    <div className="mizi-sources">
-      <span>מבוסס על:</span>
-      {sources.map((s) =>
-        s.room && s.kind === "room" ? (
-          <Link key={s.label} to={`/rooms/${s.room}`} className="mizi-source">
-            {s.label}
-          </Link>
-        ) : (
-          <span key={s.label} className="mizi-source">
-            {s.label}
-          </span>
-        )
-      )}
-    </div>
-  );
 }
 
 export default function Mizi() {
@@ -110,10 +89,7 @@ export default function Mizi() {
     setThinking(true);
     try {
       const result = await apiPost("/api/assistant/ask", { question, history });
-      setMessages((list) => [
-        ...list,
-        { role: "assistant", text: result.answer, sources: result.sources, mode: result.mode },
-      ]);
+      setMessages((list) => [...list, { role: "assistant", text: result.answer, mode: result.mode }]);
       if (result.mode === "offline") checkStatus();
       else if (result.mode === "ai" && !status?.available) setStatus({ available: true });
     } catch (e) {
@@ -159,7 +135,6 @@ export default function Mizi() {
             {messages.map((m, i) => (
               <div key={i} className={`mizi-msg mizi-${m.role} ${m.mode ? `mizi-${m.mode}` : ""}`}>
                 <p>{m.text}</p>
-                {m.role === "assistant" && <Sources sources={m.sources} />}
               </div>
             ))}
 
