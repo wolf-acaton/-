@@ -44,18 +44,18 @@ class TestRealBuilding(unittest.TestCase):
 
     def test_real_rooms_and_acs(self):
         sim = Simulation(datetime(2026, 6, 15, 9, 0), seed=1)
-        self.assertEqual(len(sim.rooms), 93)
-        self.assertEqual(len(sim.acs), 168)
+        self.assertEqual(len(sim.rooms), 102)
+        self.assertEqual(len(sim.acs), 183)
         self.assertIn("2C03", sim.rooms)          # a room with a name ("תפוח") and no number
         self.assertIn("120-D", sim.acs)           # AC-120-4 -> 120-D
-        self.assertEqual(sim.rooms["412"].kind, "computer")
+        self.assertEqual(sim.rooms["4C05"].kind, "computer")
         self.assertEqual(sim.rooms["103"].kind, "other")   # the principal's room: no lessons
 
     def test_real_day_runs(self):
         sim = Simulation(datetime(2026, 6, 15, 7, 0), seed=1)
         while sim.now_min() < 16 * 60:
             sim.step()
-        self.assertEqual(len(sim.readings()), 93)
+        self.assertEqual(len(sim.readings()), 102)
 
 
 class TestCommands(unittest.TestCase):
