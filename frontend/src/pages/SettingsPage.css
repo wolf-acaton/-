@@ -258,3 +258,45 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+.precool-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.precool-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--teal-softer);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.precool-pill.precool-less {
+  background: #eaf6f0;
+  border-color: #cfe9dc;
+  color: var(--ok);
+}
+
+.precool-pill.precool-more {
+  background: var(--empty-soft);
+  border-color: #f0dcb4;
+  color: var(--empty-text);
+}
+
+.precool-table {
+  margin-top: 14px;
+}
+
+.precool-table td.precool-less {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.precool-table td.precool-more {
+  color: var(--empty-text);
+  font-weight: 600;
+}
