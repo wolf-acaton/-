@@ -73,7 +73,7 @@ class TestRealBuildingDay(unittest.TestCase):
                         cls.protection += run_computer_room_protection(conn, msg["room_id"], msg["timestamp"])
                     # the caretaker turns an AC off from the dashboard, in rooms of every shape
                     if stamp.endswith("T12:00:00"):
-                        for ac_id in ("2C03-A", "3C01-F", "120-D", "412-B"):
+                        for ac_id in ("2C03-A", "3C01-F", "120-D", "4C05-B"):
                             commands.send_command(conn, ac_id, "off", "בדיקה", "dashboard",
                                                   user_id=user(conn, "caretaker")["id"])
                     if stamp.endswith("T12:05:00"):
@@ -93,7 +93,7 @@ class TestRealBuildingDay(unittest.TestCase):
             rooms = conn.execute("SELECT COUNT(DISTINCT room_id) n FROM sensor_readings").fetchone()["n"]
             acs = conn.execute("SELECT COUNT(DISTINCT ac_id) n FROM sensor_readings "
                                "WHERE ac_id IS NOT NULL").fetchone()["n"]
-        self.assertEqual((rooms, acs), (101, 182))
+        self.assertEqual((rooms, acs), (102, 183))
 
     def test_no_current_without_a_contactor(self):
         with self.conn() as conn:
@@ -104,7 +104,7 @@ class TestRealBuildingDay(unittest.TestCase):
 
     def test_dashboard_commands_reached_the_simulator(self):
         reached = {p["ac_id"] for p in self.sent if p["action"] == "off"}
-        self.assertTrue({"2C03-A", "3C01-F", "120-D", "412-B"} <= reached)
+        self.assertTrue({"2C03-A", "3C01-F", "120-D", "4C05-B"} <= reached)
 
     def test_relay_refused_with_no_contactor(self):
         self.assertEqual([a for a, _ in self.rejected], ["101-A", "4C03-A"])
@@ -122,7 +122,7 @@ class TestRealBuildingDay(unittest.TestCase):
         with self.conn() as conn:
             rooms = conn.execute("SELECT * FROM rooms ORDER BY id").fetchall()
             states = rooms_state(conn, rooms)
-        self.assertEqual(len(states), 101)
+        self.assertEqual(len(states), 102)
         by_id = {s["id"]: s for s in states}
         self.assertEqual(by_id["2C03"]["name"], "תפוח")
         self.assertIsNone(by_id["101"]["name"])
@@ -133,18 +133,18 @@ class TestRealBuildingDay(unittest.TestCase):
                 self.assertIsNone(ac["is_main"])
                 self.assertIsNone(ac["power_connected"])   # no relay, so not known
                 self.assertIsInstance(ac["needs_check"], bool)
-        self.assertEqual([a["status"] for a in by_id["412"]["acs"] if a["id"] == "412-A"], ["faulty"])
+        self.assertEqual([a["status"] for a in by_id["4C05"]["acs"] if a["id"] == "4C05-A"], ["faulty"])
 
     def test_savings_report_without_power(self):
         with self.conn() as conn:
             report = savings_report(conn)
-        self.assertEqual(report["acs_total"], 182)
+        self.assertEqual(report["acs_total"], 183)
 
     def test_work_hours_and_log(self):
         with self.conn() as conn:
             hours = get_work_hours(conn, now=f"{DAY}T23:30:00")
             log = get_decisions(conn, ac_id="2C03-A", limit=10)
-        self.assertEqual(len(hours), 182)
+        self.assertEqual(len(hours), 183)
         self.assertTrue(all(h["work_hours"] >= 0 for h in hours))
         self.assertTrue(any(d["source"] == "dashboard" for d in log))
 
@@ -165,7 +165,7 @@ class TestRealBuildingRules(unittest.TestCase):
             everything = self.visible(conn, "caretaker")
             d = self.visible(conn, "secretary_d")
             v = self.visible(conn, "secretary_v")
-            self.assertEqual(len(everything), 101)
+            self.assertEqual(len(everything), 102)
             self.assertEqual(self.visible(conn, "management"), everything)
             self.assertIn("101", d)
             self.assertNotIn("103", d)      # the principal's room: no grade
@@ -188,8 +188,8 @@ class TestRealBuildingRules(unittest.TestCase):
             # a secretary sees no fault outside her grade's classrooms
             sec = user(conn, "secretary_h")
             self.assertNotIn(a["id"], {f["id"] for f in list_faults(conn, grade_id=sec["grade_id"])})
-            # the survey's fault on 412-A goes through the whole flow
-            fault = list_faults(conn, ac_id="412-A")[0]
+            # the survey's fault on 4C05-A goes through the whole flow
+            fault = list_faults(conn, ac_id="4C05-A")[0]
             apply_action(conn, fault["id"], "start_work", user=caretaker)
             self.assertEqual(get_fault(conn, fault["id"])["status"], "in_progress")
 
