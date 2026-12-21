@@ -286,6 +286,36 @@ $env:AKLIMA_TIMETABLE_FILE="samples\timetable_sample.json"
 כדי לבנות את הקובץ מחדש מנתוני הדמה: `python -m samples.make_timetable_sample`.
 כשתגיע הגישה למערכת האמיתית, מחליפים רק את המקור: פונקציה שמקבלת תאריך ומחזירה רשימת שיעורים באותו מבנה.
 
+### מערכת השעות מ-Google (בינתיים רק חדרי מחשבים)
+
+השרת קורא בעצמו את הגיליון האמיתי ב-Google Sheets, דרך החשבון `energy@wolf.org.il` (קריאה בלבד), כל 15 דקות.
+בגיליון לא משנים כלום. נקלטים רק שיעורים של חדרי מחשבים (אתרוג 4C03, אננס 4C05, אפרסק 4C06, חדר השרתים 104), ושאר החדרים לא נגעים. בעמודת החדר בגיליון אפשר לכתוב את הקוד, את השם ("אננס" או "חדר אננס") או את המספר הישן (412, 415). הקוד: `backend/google_timetable.py`.
+
+**הגדרה ב-Google Cloud (פעם אחת, מחוברות כ-`energy@wolf.org.il`):**
+1. https://console.cloud.google.com ← בחירת פרויקט למעלה ← **New project** ← שם: `aklima` ← Create.
+2. **APIs & Services ← Library** ← מחפשים **Google Sheets API** ← **Enable**.
+3. **Google Auth Platform** (או OAuth consent screen) ← **Get started**: שם האפליקציה `אקלימה`, מייל תמיכה `energy@wolf.org.il`, ב-Audience בוחרים **Internal** ← Create.
+   (אם Internal לא זמין: External, ואז ב-Audience מוסיפים את `energy@wolf.org.il` ל-Test users. במצב הזה החיבור פג אחרי 7 ימים, וצריך להריץ שוב `login`.)
+4. **Clients ← Create client** ← סוג **Desktop app** ← שם `aklima-server` ← Create ← **Download JSON**.
+5. שומרים את הקובץ שירד בשם `backend/google_client.json`. **לא להעלות ל-Git** (כבר ב-.gitignore).
+
+**חיבור השרת (מתיקיית backend, עם ה-venv פעיל):**
+```
+pip install -r requirements.txt
+python -m google_timetable login      # נפתח דפדפן: מתחברים עם energy@wolf.org.il ומאשרים
+```
+נוצר `backend/google_token.json` – גם הוא סודי ולא עולה ל-Git. מוסיפים ל-`backend/.env` שורה עם הקישור לגיליון:
+```
+AKLIMA_TIMETABLE_SHEET=https://docs.google.com/spreadsheets/d/1U_n90s9bOSPHXhvPcJjUmtetfVnvmRVzfWqKB3b1Iko/edit?gid=1552525628
+```
+בודקים:
+```
+python -m google_timetable dump       # השורות הראשונות של הגיליון – החיבור עובד
+python -m google_timetable preview    # מה ייקלט היום לחדרי המחשבים
+uvicorn main:app --reload
+```
+כש-`AKLIMA_TIMETABLE_SHEET` מוגדר, הוא קודם ל-`AKLIMA_TIMETABLE_FILE`. כש-Google לא עונה או החיבור פג, השרת ממשיך לפי הגרסה האחרונה ושולח התראה לאב הבית (BR-19a).
+
 כתובות:
 - `GET /api/timetable/status` – האם יש מקור, הבדיקה האחרונה והקבלה האחרונה שהצליחה.
 - `POST /api/timetable/sync` – "לקבל עכשיו", רק לאב הבית.

@@ -70,7 +70,10 @@ def file_source(path):
 
 
 def default_source():
-    """המקור לפי AKLIMA_TIMETABLE_FILE, או None כשעוד לא הוגדר מקור."""
+    """המקור: הגיליון ב-Google (AKLIMA_TIMETABLE_SHEET), אחרת קובץ (AKLIMA_TIMETABLE_FILE), אחרת None."""
+    from google_timetable import default_sheet_source, sheet_config  # הספריות של Google נטענות רק כשצריך
+    if sheet_config():
+        return default_sheet_source()
     path = os.environ.get("AKLIMA_TIMETABLE_FILE")
     return file_source(path) if path else None
 
@@ -194,7 +197,7 @@ def sync_timetable(conn, now, source=None):
 
     conn.execute("SAVEPOINT timetable_sync")
     try:
-        result = _apply(conn, now, day, rows)
+        result = _apply(conn, now, day, rows, getattr(source, "rooms", None))
     except Exception as e:  # באג או נתון מוזר: לא משאירים חצי עדכון, ממשיכים לפי הגרסה האחרונה
         conn.execute("ROLLBACK TO timetable_sync")
         conn.execute("RELEASE timetable_sync")
@@ -204,9 +207,13 @@ def sync_timetable(conn, now, source=None):
     return result
 
 
-def _apply(conn, now, day, rows):
+def _apply(conn, now, day, rows, scope=None):
+    """scope: החדרים שהמקור אחראי עליהם (למשל רק חדרי המחשבים). None = כל החדרים.
+    שיעורים של חדרים מחוץ ל-scope לא נקלטים ולא מתבטלים."""
     day_text = day.isoformat()
     rooms = {r["id"] for r in conn.execute("SELECT id FROM rooms")}
+    if scope is not None:
+        rooms &= set(scope)
     incoming, skipped, keep = {}, [], set()
     for row in rows:
         if isinstance(row, dict) and row.get("date") not in (None, day_text):
@@ -227,6 +234,7 @@ def _apply(conn, now, day, rows):
     existing = {
         (r["room_id"], r["start_time"]): r
         for r in conn.execute("SELECT * FROM lessons WHERE date = ?", (day_text,))
+        if r["room_id"] in rooms
     }
     if not incoming and any(not r["is_cancelled"] for r in existing.values()):
         if skipped:
