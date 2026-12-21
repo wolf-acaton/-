@@ -12,7 +12,7 @@ Both include:
 - the starting values of all the rules (spec section 6.2) and the settings
 - demo lessons for one day, so the screens have something to show
 
-Real data: 93 rooms on 4 floors and 168 ACs, with only the details the survey has
+Real data: 101 rooms on 4 floors and 182 ACs, with only the details the survey has
 (see db/real_data.py). Demo data: 3 floors x 10 classrooms + 8 computer rooms on floor 4,
 2 ACs in every room (A = main and newer, B = secondary)."""
 
