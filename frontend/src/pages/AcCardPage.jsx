@@ -10,6 +10,7 @@ import { errorText } from "../errorText.js";
 import { useAuth } from "../useAuth.jsx";
 import { Icon } from "../components/Icons.jsx";
 import { Mark } from "../components/RoomCard.jsx";
+import RoomField from "../components/RoomField.jsx";
 import { formatTime } from "./FaultsPage.jsx";
 import "./FaultsPage.css"; // הצבעים של סטטוס התקלה
 import "./AcCardPage.css";
@@ -69,7 +70,7 @@ function TagSearch({ acs }) {
       <label>
         <span className="visually-hidden">חיפוש לפי תג</span>
         <input
-          list="ac-tags"
+          autoComplete="off"
           value={text}
           placeholder="AC-101-1 / 101"
           dir="ltr"
@@ -79,11 +80,6 @@ function TagSearch({ acs }) {
           }}
         />
       </label>
-      <datalist id="ac-tags">
-        {acs?.map((ac) => (
-          <option key={ac.tag} value={ac.tag} />
-        ))}
-      </datalist>
       <button type="submit" className="sm">פתיחה</button>
       {message && (
         <span className="error" role="alert">
@@ -228,17 +224,7 @@ function AddAc({ onClose }) {
     <form className="ac-edit ac-add-card" onSubmit={add}>
       <h2>מזגן חדש</h2>
       <div className="ac-form-grid">
-        <label>
-          חדר
-          <select value={roomId} onChange={(e) => setRoomId(e.target.value)} required>
-            <option value="">בחירת חדר</option>
-            {rooms?.map((room) => (
-              <option key={room.id} value={room.id}>
-                {room.id} (קומה {room.floor})
-              </option>
-            ))}
-          </select>
-        </label>
+        <RoomField rooms={rooms ?? []} value={roomId} onChange={setRoomId} />
         <label>
           תג (לא חובה)
           <input
