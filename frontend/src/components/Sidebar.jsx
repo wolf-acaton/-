@@ -15,7 +15,7 @@ export default function Sidebar() {
           <Logo />
         </span>
         <span>
-          <strong>אקלימה</strong>
+          <strong>קונטרול אייר</strong>
           <small>סמינר וולף</small>
         </span>
       </div>

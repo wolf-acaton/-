@@ -30,7 +30,7 @@ async function fillAndSubmit(username = "caretaker", password = "1234") {
 describe("מסך ההתחברות", () => {
   it("נטען עם שדות שם משתמש וסיסמה וכפתור כניסה", () => {
     renderLogin();
-    expect(screen.getByRole("heading", { name: "אקלימה" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "קונטרול אייר" })).toBeInTheDocument();
     expect(screen.getByLabelText("שם משתמש")).toBeInTheDocument();
     expect(screen.getByLabelText("סיסמה")).toHaveAttribute("type", "password");
     expect(screen.getByRole("button", { name: "כניסה" })).toBeEnabled();
