@@ -73,7 +73,7 @@ def login():
     flow = InstalledAppFlow.from_client_secrets_file(str(client_path()), SCOPES)
     creds = flow.run_local_server(port=0, login_hint="energy@wolf.org.il",
                                   authorization_prompt_message="נפתח דפדפן. אם לא, פתחי את הקישור: {url}",
-                                  success_message="קונטרול אייר מחוברת לגיליון. אפשר לסגור את החלון.")
+                                  success_message="CONTROL AIR מחוברת לגיליון. אפשר לסגור את החלון.")
     token_path().write_text(creds.to_json(), encoding="utf-8")
     print(f"מחוברת. הטוקן נשמר ב-{token_path().name} (לא להעלות ל-Git).")
 

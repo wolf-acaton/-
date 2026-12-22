@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   return (
     <form className="login" onSubmit={handleSubmit}>
-      <h1>קונטרול אייר</h1>
+      <h1>CONTROL AIR</h1>
       <label>
         שם משתמש
         <input
