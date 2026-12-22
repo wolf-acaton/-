@@ -387,6 +387,7 @@ def main(argv=None):
                     sender.queue.put(sim.readings())
                 if minute % 60 == 0:
                     print(sim.summary_line(), flush=True)
+            sender.queue.join()
             if control["speed"] > 0:
                 time.sleep(1 / control["speed"])
     except KeyboardInterrupt:
