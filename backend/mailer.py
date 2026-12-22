@@ -53,7 +53,7 @@ def mail_config():
 def build_message(sender, address, text, room_id, timestamp):
     msg = EmailMessage()
     where = f" בחדר {room_id}" if room_id else ""
-    msg["Subject"] = f"אקלימה: התראה דחופה{where}"
+    msg["Subject"] = f"CONTROL AIR: התראה דחופה{where}"
     msg["From"] = sender
     msg["To"] = address
     lines = [text, "", f"זמן: {timestamp.replace('T', ' ')}"]
